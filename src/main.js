@@ -4,6 +4,7 @@ import { species, habitats } from './species.js';
 import { makeBird, poseBird } from './bird.js';
 import { makeWorld } from './world.js';
 import { Flock } from './flock.js';
+import { BirdAudio } from './bird-audio.js';
 import './style.css';
 
 const byId=id=>document.getElementById(id);
@@ -35,6 +36,15 @@ let previewTime=0;
 let renderer;
 let controls;
 const camera=new T.PerspectiveCamera(43,1,.06,205);
+const birdAudio=new BirdAudio(()=>({inspection:view==='bird'?selected:null,birds:flock.birds,camera}));
+const soundButton=byId('bird-sound');
+const soundStatus=byId('sound-status');
+
+function updateSoundButton() {
+  soundButton.textContent=birdAudio.enabled?'Sound on':'Sound off';
+  soundButton.setAttribute('aria-pressed',birdAudio.enabled);
+}
+
 
 function initRenderer() {
   try {
@@ -109,6 +119,7 @@ function setView(next) {
   if(view==='bird') rebuildInspection();
   resetView();
   updateUrl();
+  birdAudio.refresh();
 }
 
 function updateUrl() {
@@ -131,6 +142,7 @@ function rebuildFlock() {
   const ids=byId('composition').value==='single'?[selected.id]:[selected.id,...mixed.filter(id=>id!==selected.id)];
   flock.rebuild(ids.map(id=>species[id]),count);
   updateStats(flock.update(0));
+  if (view==='habitat') birdAudio.refresh();
 }
 
 function draw(ms) {
@@ -174,7 +186,10 @@ function listSpecies() {
     button.addEventListener('click',()=>{
       selected=item;
       updateSelected();
-      if(view==='bird') rebuildInspection();
+      if(view==='bird') {
+        rebuildInspection();
+        birdAudio.refresh();
+      }
       rebuildFlock();
       listSpecies();
       updateUrl();
@@ -256,6 +271,20 @@ byId('habitat-view').addEventListener('click',()=>setView('habitat'));
 byId('bird-view').addEventListener('click',()=>setView('bird'));
 byId('pause').addEventListener('click',()=>{paused=!paused;setPause();});
 byId('reset-view').addEventListener('click',resetView);
+soundButton.addEventListener('click',async()=>{
+  soundStatus.hidden=true;
+  const changing=birdAudio.setEnabled(!birdAudio.enabled);
+  updateSoundButton();
+  try {
+    await changing;
+  } catch {
+    soundStatus.textContent='Bird sounds are unavailable in this browser.';
+    soundStatus.hidden=false;
+    updateSoundButton();
+  }
+});
+document.addEventListener('visibilitychange',()=>birdAudio.refresh());
+
 byId('export').addEventListener('click',exportSelected);
 updateSelected();
 listSpecies();

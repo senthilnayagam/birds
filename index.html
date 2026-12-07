@@ -17,9 +17,11 @@
         <p class="subtitle">A living study of flight</p>
       </header>
       <div class="stage-actions">
+        <button class="glass" id="bird-sound" type="button" aria-label="Bird sounds" aria-pressed="false">Sound off</button>
         <button class="glass" id="pause" type="button" aria-pressed="false">Pause</button>
         <button class="glass" id="reset-view" type="button">Reset view</button>
       </div>
+      <p id="sound-status" role="status" hidden></p>
       <div class="stage-bottom">
         <div class="glass activity" aria-label="Bird activity"><span><i></i><strong id="flying">0</strong> flying</span><span><i></i><strong id="perched">0</strong> landed</span><span id="swimming-stat" hidden><i></i><strong id="swimming">0</strong> swimming</span></div>
         <span class="gesture">Drag to orbit · Scroll to zoom</span>

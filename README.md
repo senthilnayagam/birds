@@ -18,6 +18,7 @@ Open [http://localhost:5173](http://localhost:5173), or use the port Vite prints
 - **Habitat** follows a mixed or single-species flock of 1–48 birds. In Natural mode, ground birds walk or hop, aerial birds use species-specific flight paths, and wetland birds can hunt, wade or swim. Peafowl may display on the ground and fly to a branch at dusk. To direct the flock, choose Take flight or Land & perch.
 - **Inspect bird** opens a close-up with perched and flying poses. Use the search and habitat filters to find species by name.
 - **Export GLB** saves one bird at approximate real-world size with a looping wingbeat or perched idle animation. Export uses the inspector pose. From Habitat, export uses the flight pose. Import the GLB into Blender or another compatible 3D tool for shot layout.
+- **Sound off / Sound on** toggles the synthesized calls for all 37 species. Habitat plays occasional calls from the flock, with stereo position and distance based on the camera. Inspect bird plays the selected bird. Sound starts off and needs no downloads.
 - Drag to orbit. Scroll or pinch to zoom. Use the light control to switch between dawn, daylight and dusk.
 
 Link directly to a close-up with `?view=bird&species=rose-ringed-parakeet`. The Habitat view enlarges the birds for visibility. Flock movement, perch choice and model proportions are designed for visual composition.

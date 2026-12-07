@@ -32,6 +32,8 @@ h1 {font-size:clamp(4.4rem,10vw,9.5rem);letter-spacing:-.085em;line-height:.96;m
 .stage-actions {display:flex;gap:8px;top:24px;right:24px}
 .glass {border:1px solid #f9ecd15a;background:#263a36bc;color:#fff7e6;border-radius:30px;font-size:.76rem;line-height:1.2;padding:9px 14px}
 button.glass:hover {background:#293b31}
+#bird-sound[aria-pressed=true] {background:#405e46;border-color:#d9e4a5a3}
+#sound-status {position:absolute;top:64px;right:24px;z-index:2;margin:0;padding:7px 10px;background:#263a36df;border-radius:5px;font-size:.72rem}
 .stage-bottom {left:clamp(18px,4vw,49px);right:clamp(18px,4vw,49px);bottom:clamp(19px,4vw,43px);display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none}
 .activity {display:flex;gap:17px;align-items:center}
 .activity span {display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
