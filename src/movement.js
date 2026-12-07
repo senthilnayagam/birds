@@ -27,6 +27,11 @@ export function groundMotion(bird, time, position, action) {
 }
 
 export function flightEnvelope(spec) {
+  if (spec.flightStyle==='swift') return {speed:.83,range:.98,height:5.6,spread:.66,wave:1.10};
+  if (spec.flightStyle==='swallow') return {speed:.91,range:1.08,height:.60,spread:.21,wave:.35,x:-5,z:-8};
+  if (spec.flightStyle==='thermal') return {speed:.31,range:1.29,height:9.2,spread:.65,wave:1.55};
+  if (spec.flightStyle==='water-soar') return {speed:.34,range:.88,height:5.25,spread:.70,wave:1.18,x:-6,z:-7};
+  if (spec.flightStyle==='hawk') return {speed:.63,range:.68,height:3.45,spread:.40,wave:.75};
   if (spec.flightStyle==='direct') return {speed:.64,range:.92,height:4.9,spread:.56,wave:.24};
   if (spec.flightStyle==='roost') return {speed:.66,range:.55,height:2.25,spread:.45,wave:.60};
   if (spec.flightStyle==='cover') return {speed:.78,range:.46,height:1.65,spread:.32,wave:.52};
@@ -35,17 +40,19 @@ export function flightEnvelope(spec) {
 }
 
 export function flightPosition(bird, t, out) {
-  const {speed,range,height,spread,wave}=bird.envelope;
+  const {speed,range,height,spread,wave,x=0,z=-1.5}=bird.envelope;
   const angle=t*speed+(bird.spec.form==='raptor'?.95:0);
   const direction=angle+.35;
   const direct=bird.spec.flightStyle==='direct';
+  const dart=bird.spec.flightStyle==='swallow' || bird.spec.flightStyle==='swift';
+  const turn=dart?Math.sin(t*2.9+bird.phase)*.9:0;
   const cohesion=bird.spec.formation??1;
   const side=bird.side*spread*cohesion;
   const back=bird.back*spread*cohesion;
   return out.set(
-    Math.cos(angle)*10*range+Math.cos(direction)*side-Math.sin(direction)*back+Math.sin(t*1.4+bird.phase)*.49*spread,
+    x+Math.cos(angle)*10*range+turn+Math.cos(direction)*side-Math.sin(direction)*back+Math.sin(t*1.4+bird.phase)*.49*spread,
     height+bird.altitude*spread+Math.sin(angle*2)*wave+Math.sin(t*1.67+bird.phase)*.33*spread,
-    Math.sin(angle)*(direct?4.4:7.4)*range-1.5+Math.sin(direction)*side+Math.cos(direction)*back+Math.sin(t*.83+bird.phase)*.58*spread
+    Math.sin(angle)*(direct?4.4:7.4)*range+z+Math.sin(direction)*side+Math.cos(direction)*back+Math.sin(t*.83+bird.phase)*.58*spread
   );
 }
 
@@ -61,7 +68,8 @@ const excursions={
   sally:{duration:2.2,reach:1.75,height:.96,width:.84,pause:4},
   flower:{duration:1.7,reach:.22,height:.13,width:.22,pause:2.1},
   cover:{duration:1.85,reach:1.3,height:.38,width:.54,pause:11},
-  pounce:{duration:2.4,reach:1.32,height:-.72,width:.58,pause:5}
+  pounce:{duration:2.4,reach:1.32,height:-.72,width:.58,pause:5},
+  hawk:{duration:2.25,reach:2.25,height:-.72,width:1.15,pause:7}
 };
 
 export function excursionFor(spec) {
@@ -76,4 +84,12 @@ export function excursionPosition(bird,t,out) {
   const y=height<0?Math.max(.13,bird.land.y+height*outbound):bird.land.y+height*outbound;
   return out.set(bird.land.x+Math.sin(yaw)*reach*outbound+Math.cos(yaw)*sideways,
     y,bird.land.z+Math.cos(yaw)*reach*outbound-Math.sin(yaw)*sideways);
+}
+
+export function wingPower(bird,time) {
+  const phase=time+bird.phase;
+  if (bird.spec.flightStyle==='hawk') return phase%1.35<.76?.93:.065;
+  if (bird.spec.form==='raptor') return Math.sin(phase*1.8)>.77?.61:.07;
+  if (bird.spec.flightStyle==='swift' || bird.spec.flightStyle==='swallow') return Math.sin(phase*2.1)>.40?.86:.22;
+  return .81+Math.sin(phase*2.5)*.17;
 }

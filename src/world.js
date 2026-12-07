@@ -161,6 +161,34 @@ export function makeWorld(scene) {
     perches.push({type:'ground',position:v(-9+i*.91,0,-3.10+Math.sin(i*1.6)*.63),yaw:i*1.33});
     perches.push({type:'ground',position:v(-9+i*.91,0,8.5+Math.sin(i*1.3)*.58),yaw:i*1.08});
   }
+  // Long curved fronds supply underside clinging sites for palm swifts.
+  for (const [x,z,height] of [[-11,1,6.3],[9,-6,7.0],[-3,-13,6.1],[12,-14,6.5]]) {
+    const crown=v(x+.48,height,z);
+    const elbow=v(x-.11,height*.56,z);
+    branch(v(x,0,z),elbow,.21,'#766758');
+    branch(elbow,crown,.15,'#8c7868');
+    for(let i=0;i<8;i++) {
+      const yaw=i*Math.PI/4+x*.1;
+      const dir=v(Math.sin(yaw),0,Math.cos(yaw));
+      const cross=v(dir.z,0,-dir.x);
+      const center=crown.clone().addScaledVector(dir,1.28).add(v(0,.23,0));
+      const tip=crown.clone().addScaledVector(dir,2.61).add(v(0,-.66,0));
+      const spine=new T.QuadraticBezierCurve3(crown,center.clone().add(v(0,.80,0)),tip);
+      let start=crown;
+      for(let j=1;j<=12;j++) {
+        const f=j/12;
+        const end=spine.getPoint(f);
+        branch(start,end,.034*(1-f*.76),'#6e7945');
+        start=end;
+        for(const side of [-1,1]) {
+          const length=Math.sin(f*Math.PI)*(.58+side*.06)+.09;
+          const outer=end.clone().addScaledVector(cross,length*side).addScaledVector(dir,.23).add(v(0,-.17,0));
+          branch(end,outer,.035,foliage[(i+j)%5]);
+        }
+        if(j===4 || j===8) perches.push({type:'palm',position:end.clone().add(v(0,-.032,0)),yaw,upsideDown:true});
+      }
+    }
+  }
   // Shrub twigs, flowers and exposed lookout posts supply close, reachable targets.
   for (let i=0;i<18;i++) {
     const x=-10+(i%9)*2.4;

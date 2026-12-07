@@ -122,6 +122,14 @@ function createParts(s) {
     }
   }
   if (s.throat) (gloss??body).oval(0,headY-.075,headZ+.037,headSize*.73,headSize*.86,headSize*.61,s.throat);
+  if (s.breastBars) {
+    for (let i=0;i<7;i++) {
+      const y=-h*.69+i*h*.18;
+      const depth=l*.47+Math.sqrt(1-((y-h*.18)/(h*.86))**2)*l*.50;
+      const halfWidth=w*(.44+i*.028);
+      curve(body,[V(-halfWidth,y,depth-.020),V(-halfWidth*.5,y-.004,depth+.006),V(0,y-.006,depth+.010),V(halfWidth*.5,y-.004,depth+.006),V(halfWidth,y,depth-.020)],.006,s.breastBars);
+    }
+  }
   if (s.vent) body.oval(0,-h*.57,-l*.72,w*.49,h*.44,l*.33,s.vent);
   if (s.spots) {
     for (const side of [-1,1]) for (let i=0;i<12;i++) {
@@ -176,8 +184,10 @@ function createParts(s) {
   const tailParts = new Parts();
   for (let i=-4;i<=4;i++) {
     const spread = Math.abs(i)/4;
-    const distance = tail*(s.tail??1)*(s.fork ? .58+spread*.45 : 1-spread*.22);
-    tailParts.feather(V(i*.009,0,0),V(i*(s.fork?.035:.027),-.015,-distance),.024,tint(s.tailColor??wing,.88+spread*.15));
+    const fork=s.forkDepth??(s.fork?.45:0);
+    const stream=i===-4 || i===4 ? s.streamers??0 : 0;
+    const distance=tail*(s.tail??1)*(fork?1-fork*(1-spread):1-spread*.22)+stream;
+    tailParts.feather(V(i*.009,0,0),V(i*(fork?.033:.027),-.015,-distance),stream?.013:.024,tint(s.tailColor??wing,.88+spread*.15));
   }
   const train=s.train?new Parts():null;
   if (train) {
@@ -214,16 +224,17 @@ function createParts(s) {
     const parts = new Parts();
     const shape = folded ? .45 : 1;
     const reach = (x,z) => V(side*x*shape,0,z);
-    const sweep = ['swift','raptor'].includes(form) ? .10 : 0;
+    const sweep = form==='swift'?.22:form==='raptor'?.065:0;
     const main = folded ? s.folded??wing : wing;
     parts.oval(side*span*.30*shape,.002,folded?-.072:-.010,span*.40*shape,.043,folded?.128:.103,main);
     for(let i=0;i<12;i++) {
       const f = i/11;
       const tipX = span*(.11+.89*f);
-      const tipZ = folded ? -.26-.105*f : -.24+.235*(f**1.6)-sweep*f;
+      const finger=form==='raptor' && f>.58 && !folded ? (i%3)*.025+.025 : 0;
+      const tipZ = folded ? -.26-.105*f : -.24+.235*(f**1.6)-sweep*f-finger;
       const patch=!folded && s.flightPatch && f>.32 && f<.73;
       const color = patch?s.flightPatch:(f>.60 && s.tips)?s.tips:tint(main,.64+(i%3)*.062+f*.18);
-      parts.feather(reach(tipX*.72,.031-f*.055),reach(tipX,tipZ),.041*shape,color);
+      parts.feather(reach(tipX*.72,.031-f*.055),reach(tipX,tipZ),(.041-finger*.43)*shape,color);
     }
     for(let i=0;i<8;i++) {
       const f = i/7;

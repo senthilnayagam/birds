@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { makeBird, poseBird } from './bird.js';
 import { seeded } from './world.js';
-import { excursionFor, excursionPosition, flightEnvelope, flightPosition, groundMotion, naturalPerching } from './movement.js';
+import { excursionFor, excursionPosition, flightEnvelope, flightPosition, groundMotion, naturalPerching, wingPower } from './movement.js';
 
 const lead = new T.Vector3();
 const previous = new T.Vector3();
@@ -70,7 +70,7 @@ export class Flock {
 
   landPosition(bird) {
     bird.land.copy(bird.perch.position);
-    bird.land.y += bird.sitting.root.userData.groundClearance;
+    bird.land.y += bird.sitting.root.userData.groundClearance*(bird.perch.upsideDown?-1:1);
   }
 
   desired(bird) {
@@ -161,13 +161,13 @@ export class Flock {
     bird.heading+=angle*damping;
     bird.pitch=T.MathUtils.lerp(bird.pitch,desiredPitch,damping);
     bird.bank=T.MathUtils.lerp(bird.bank,resting?0:T.MathUtils.clamp(angle*.63,-.55,.55)*(1-landing),damping);
-    bird.loop.rotation.set(bird.pitch,bird.heading,bird.bank,'YXZ');
+    const clingRoll=bird.perch.upsideDown?(resting?Math.PI:landing*Math.PI):0;
+    bird.loop.rotation.set(bird.pitch,bird.heading,bird.bank+clingRoll,'YXZ');
 
     const perched=bird.state==='perched';
     bird.flying.root.visible=!perched;
     bird.sitting.root.visible=perched;
-    const swoop=Math.sin(this.time*2.5+bird.phase);
-    const wings=bird.spec.form==='raptor'?(swoop>.62?.49:.11):(.77+swoop*.19);
+    const wings=wingPower(bird,this.time);
     poseBird(perched?bird.sitting:bird.flying,this.time,bird.phase,Math.max(wings,landing*.69),landing,bird.action);
     return perched;
   }
