@@ -144,6 +144,21 @@ export function makeWorld(scene) {
     perches.push({type:'shore',position:tip,yaw});
   }
 
+  for(let row=0;row<4;row++) for(let i=0;i<17;i++) {
+    const angle=(i-8)*.135;
+    const x=-8+Math.sin(angle)*(11.6-row*1.13);
+    const z=-12+Math.cos(angle)*(7.15-row*.99);
+    perches.push({type:'wade',position:v(x,-.085,z),yaw:angle+Math.PI});
+  }
+  for(let row=0;row<3;row++) for(let i=0;i<17;i++) {
+    const angle=(i-8)*.123;
+    const x=-8+Math.sin(angle)*(12.5-row*.87);
+    const z=-12+Math.cos(angle)*(7.76-row*.99);
+    const base=.18+(i%3)*.065;
+    boulder(x,.03,z,.26,base,.23,'#87867a');
+    perches.push({type:'dry',position:v(x,base*.94,z),yaw:angle+Math.PI});
+  }
+
   const wallZ=2.8;
   const wallColors=['#a3987f','#b3a78c','#a6977d','#968c79','#b1a38d'];
   for(let row=0;row<5;row++) {

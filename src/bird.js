@@ -20,6 +20,7 @@ const forms = {
   wader:     [.13,.15,.22,.55,.12,.19,.23, 5],
   flamingo:  [.12,.15,.24,.68,.12,.17,.48, 3.2]
 };
+const longNeckForms=new Set(['heron','cormorant','ibis','stork','flamingo','peafowl']);
 const sphere = new T.SphereGeometry(1, 16, 10);
 const cylinder = new T.CylinderGeometry(.67, 1, 1, 8);
 const q = new T.Quaternion();
@@ -83,17 +84,21 @@ function tint(color, factor) {
   return new T.Color(color).multiplyScalar(factor);
 }
 
-function createParts(s) {
+function createParts(s,flight) {
   const [baseWidth,h,l,span,baseBill,tail,leg] = forms[s.form];
   const w=baseWidth*(s.bulk??1);
   const bill=baseBill*(s.billLength??1);
   const [back,head,belly,wing,beak,foot] = s.colors;
   const form = s.form;
-  const longNeck = ['heron','cormorant','ibis','stork','flamingo','peafowl'].includes(form);
+  const longNeck=longNeckForms.has(form);
   const extraNeck = ({heron:.23,cormorant:.15,ibis:.18,stork:.21,flamingo:.42,peafowl:.22})[form] ?? 0;
   const headSize = s.headSize ?? (form === 'kingfisher' ? .104 : form === 'peafowl' ? .073 : .087);
-  const headY = h*.78 + extraNeck;
-  const headZ = l*.81 + (longNeck ? .03 : 0);
+  const forwardNeck=flight && ['cormorant','ibis','stork','flamingo'].includes(form);
+  const tucked=flight && form==='heron';
+  const headY=forwardNeck?h*.40:tucked?h*1.06:h*.78+extraNeck;
+  const headZ=forwardNeck?l+extraNeck*(form==='flamingo'?1.38:1.1):l*.81+(longNeck?.03:0);
+  const neckBase=V(0,h*.12,l*.57);
+  const neck=new Parts();
   const body = new Parts();
   const gloss = s.iridescence ? new Parts() : null;
   body.oval(0,0,0,w,h,l,back);
@@ -101,7 +106,11 @@ function createParts(s) {
   body.oval(0,h*.50,-l*.12,w*.92,h*.55,l*.75,back);
   body.oval(0,h*.18,l*.47,w*.83,h*.69,l*.54,belly);
   if (longNeck) {
-    curve(body,[V(0,h*.15,l*.64),V(0,h*.65,l*.86),V(0,headY*.77,headZ-.05),V(0,headY,headZ)],headSize*.52,s.neck??belly);
+    let bend=[V(0,h*.63,l*.91),V(0,headY*.77,headZ-.082)];
+    if (tucked) bend=[V(0,h*.54,l*.98),V(0,h*.98,l*.53)];
+    if (forwardNeck) bend=[V(0,h*.33,headZ*.53),V(0,h*.43,headZ*.79)];
+    const radius=headSize*(form==='flamingo'?.36:form==='heron'?.44:.53);
+    curve(neck,[neckBase,...bend,V(0,headY,headZ)].map(point=>point.clone().sub(neckBase)),radius,s.neck??belly);
   } else {
     (gloss??body).oval(0,headY*.64,headZ*.72,headSize*.98,headSize*1.21,headSize,s.neck??head);
     if (gloss) {
@@ -125,7 +134,7 @@ function createParts(s) {
   if (s.breastBars) {
     for (let i=0;i<7;i++) {
       const y=-h*.69+i*h*.18;
-      const depth=l*.47+Math.sqrt(1-((y-h*.18)/(h*.86))**2)*l*.50;
+      const depth=l*.47+Math.sqrt(Math.max(0,1-((y-h*.18)/(h*.86))**2))*l*.50;
       const halfWidth=w*(.44+i*.028);
       curve(body,[V(-halfWidth,y,depth-.020),V(-halfWidth*.5,y-.004,depth+.006),V(0,y-.006,depth+.010),V(halfWidth*.5,y-.004,depth+.006),V(halfWidth,y,depth-.020)],.006,s.breastBars);
     }
@@ -157,7 +166,14 @@ function createParts(s) {
   const hook = ['parrot','raptor','flamingo'].includes(form);
   const curved = ['ibis','sunbird','cormorant'].includes(form);
   const billWidth = headSize*(form==='parrot'?.55:form==='swift'?.40:.33)*(s.billDepth??1);
-  if (curved || hook) {
+  if (s.openBill) {
+    const upper=V(0,.004,billBase.z+bill*.55);
+    const lower=V(0,-.068,billBase.z+bill*.57);
+    skull.rod(billBase,upper,billWidth*.83,beak);
+    skull.rod(upper,billTip,billWidth*.71,beak);
+    skull.rod(billBase,lower,billWidth*.62,beak);
+    skull.rod(lower,billTip,billWidth*.46,beak);
+  } else if (curved || hook) {
     const mid = billBase.clone().lerp(billTip,.56).add(V(0,.012,0));
     billTip.y -= form==='ibis'?.10:hook?.052:.037;
     skull.rod(billBase,mid,billWidth,beak);
@@ -249,13 +265,16 @@ function createParts(s) {
     return parts.finish();
   }
 
-  return {w,h,l,leg,headY,headZ,body:body.finish(),skull:skull.finish(),tail:tailParts.finish(),feet,train:train?.finish(),gloss:gloss?.finish(),
+  return {w,h,l,leg,headY,headZ,neckBase,neck:longNeck?neck.finish():null,body:body.finish(),skull:skull.finish(),tail:tailParts.finish(),feet,train:train?.finish(),gloss:gloss?.finish(),
     wings:[makeWing(-1,false),makeWing(1,false)], folded:[makeWing(-1,true),makeWing(1,true)]};
 }
 
-export function makeBird(spec, {flight=true, cinematicScale=1}={}) {
-  if (!modelCache.has(spec)) modelCache.set(spec,createParts(spec));
-  const model = modelCache.get(spec);
+export function makeBird(spec, {flight=true, cinematicScale=1, spread=false}={}) {
+  if (!modelCache.has(spec)) modelCache.set(spec,new Map());
+  const models=modelCache.get(spec);
+  const anatomy=flight && longNeckForms.has(spec.form);
+  if (!models.has(anatomy)) models.set(anatomy,createParts(spec,anatomy));
+  const model=models.get(anatomy);
   const root = new T.Group();
   root.name = spec.id;
   const attach = (name, geometry, x=0,y=0,z=0,finish=material,parent=root) => {
@@ -266,7 +285,8 @@ export function makeBird(spec, {flight=true, cinematicScale=1}={}) {
     return mesh;
   };
   attach('Body', model.body);
-  const head = attach('Head',model.skull,0,model.headY,model.headZ);
+  const neck=model.neck?attach('Neck',model.neck,...model.neckBase):null;
+  const head = attach('Head',model.skull,0,model.headY-(neck?model.neckBase.y:0),model.headZ-(neck?model.neckBase.z:0),material,neck??root);
   const tail = attach('Tail',model.tail,0,.016,-model.l*.77);
   const train=model.train?attach('Train',model.train,0,.012,-model.l*.73):null;
   if (train) train.scale.x=.25;
@@ -276,12 +296,12 @@ export function makeBird(spec, {flight=true, cinematicScale=1}={}) {
   legs.position.set(0,-model.h*.69,.011);
   root.add(legs);
   const feet=model.feet.map(({x,geometry},i)=>attach(i?'RightFoot':'LeftFoot',geometry,x,0,0,material,legs));
-  const wings = (flight?model.wings:model.folded).map((geometry,i) => {
+  const wings = (flight||spread?model.wings:model.folded).map((geometry,i) => {
     const side = i*2-1;
     const mesh = attach(i===0?'LeftWing':'RightWing',geometry,side*model.w*.60,model.h*.40,.035);
     if (!flight) {
-      mesh.rotation.z = side*-.93;
-      mesh.rotation.y = side*.47;
+      mesh.rotation.z=side*(spread?.26:-.93);
+      mesh.rotation.y=side*(spread?-.14:.47);
     }
     return mesh;
   });
@@ -290,7 +310,7 @@ export function makeBird(spec, {flight=true, cinematicScale=1}={}) {
   root.userData.groundClearance = (model.leg+model.h*.69+.012)*size;
   root.userData.species = spec.name;
   root.userData.scientificName = spec.scientific;
-  return {root, head, tail, legs, feet, train, wings, spec, flight};
+  return {root, head, neck, tail, legs, feet, train, wings, spec, flight, spread};
 }
 
 export function wingbeatDuration(spec) {
@@ -303,13 +323,15 @@ export function poseBird(bird,time,phase=0,power=1,landing=0,activity={}) {
     bird.head.rotation.y = Math.sin(idle*3+phase)*.12 + Math.sin(idle+phase)*.12;
     bird.head.rotation.x = Math.sin(idle*4+phase)*.06;
     bird.tail.rotation.x = (bird.spec.tailLift??.08)+Math.sin(idle*2+phase)*.05;
-    if (bird.spec.tailFlick) bird.tail.rotation.x+=Math.max(0,Math.sin(time*5+phase))**5*bird.spec.tailFlick;
+    if (bird.spec.tailFlick) bird.tail.rotation.x+=Math.max(0,Math.sin(idle*9+phase))**5*bird.spec.tailFlick;
     if (bird.train) {
       const display=activity.display??Math.max(0,Math.sin(idle))**6;
       bird.train.rotation.x=.06+display*1.26;
       bird.train.scale.x=.25+display*.75;
     }
-    if (bird.spec.ground==='wag') bird.tail.rotation.x+=Math.sin(time*9+phase)*.24;
+    if (bird.spec.ground==='wag') bird.tail.rotation.x+=Math.sin(idle*17+phase)*.24;
+    if (bird.neck) bird.neck.rotation.x=activity.neck??0;
+    if (bird.spread) bird.wings.forEach((wing,i)=>{wing.rotation.z=(i*2-1)*(.26+Math.sin(idle*11+phase)*.045);});
     if (activity.gait) {
       const {gait,step}=activity;
       bird.feet.forEach((foot,i)=>{foot.rotation.x=Math.sin(step+(i && gait!=='hop'?Math.PI:0))*.42;});
@@ -328,6 +350,8 @@ export function poseBird(bird,time,phase=0,power=1,landing=0,activity={}) {
   });
   bird.head.rotation.x = -.10 + flap*.035*power;
   bird.tail.rotation.x = -.13 + flap*.12*power + landing*.28;
-  bird.legs.rotation.x = 1.25*(1-landing);
+  const trailing=['heron','ibis','stork','flamingo','cormorant'].includes(bird.spec.form);
+  bird.legs.rotation.x=(trailing?1.53:1.25)*(1-landing);
+  if (bird.neck) bird.neck.rotation.x=flap*.038*power-landing*.13;
   if (bird.train) bird.train.rotation.x=-.09;
 }

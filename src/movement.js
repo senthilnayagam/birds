@@ -5,7 +5,8 @@ const offset=new Vector3();
 
 export function groundMotion(bird, time, position, action) {
   const gait=bird.spec.ground;
-  if (bird.perch.type!=='ground' || !gait) return false;
+  if (!gait || !['ground','wade'].includes(bird.perch.type)) return;
+  if (bird.perch.type==='wade') return wadingMotion(bird,time,position,action);
 
   const age=(time+bird.delay*.43)%6;
   const progress=age%1.9/1.9;
@@ -28,7 +29,33 @@ export function groundMotion(bird, time, position, action) {
   return true;
 }
 
+function wadingMotion(bird,time,position,action) {
+  const gait=bird.spec.ground;
+  const profile={
+    stalk:{rate:1,length:.37,angle:.93,walk:.65},
+    wait:{rate:.46,length:.13,angle:.72,walk:.29},
+    probe:{rate:1.28,length:.30,angle:1.38,walk:.82},
+    filter:{rate:.71,length:.31,angle:2.28,walk:.68}
+  }[gait];
+  if (!profile) return;
+  const age=(time*profile.rate+bird.delay*.30)%6;
+  const outward=age<3;
+  const phase=(age%3)/3;
+  const progress=Math.min(1,phase/profile.walk);
+  const stride=MathUtils.smoothstep(outward?progress:1-progress,0,1);
+  const yaw=bird.perch.yaw;
+  position.x+=Math.sin(yaw)*stride*profile.length;
+  position.z+=Math.cos(yaw)*stride*profile.length;
+  action.gait=phase<profile.walk?'walk':null;
+  action.step=time*profile.rate*9+bird.phase;
+  action.yaw=outward?yaw:yaw+Math.PI;
+  const dip=MathUtils.smoothstep(phase,profile.walk,Math.min(.92,profile.walk+.13));
+  const recovery=1-MathUtils.smoothstep(phase,.90,1);
+  action.neck=dip*recovery*profile.angle*(.88+Math.sin(time*5+bird.phase)*.11);
+}
+
 export function flightEnvelope(spec) {
+  if (spec.flightStyle==='flamingo') return {speed:.38,range:1.13,height:3.50,spread:.45,wave:.29,x:-6,z:-8};
   if (spec.flightStyle==='water-dart') return {speed:.88,range:.83,height:.52,spread:.17,wave:.25,x:-8,z:-12};
   if (spec.flightStyle==='swift') return {speed:.83,range:.98,height:5.6,spread:.66,wave:1.10};
   if (spec.flightStyle==='swallow') return {speed:.91,range:1.08,height:.60,spread:.21,wave:.35,x:-5,z:-8};
@@ -75,7 +102,8 @@ const excursions={
   hawk:{duration:2.25,reach:2.25,height:-.72,width:1.15,pause:7},
   kingfisher:{duration:2.1,reach:1.32,height:-.48,width:.35,pause:6},
   plunge:{duration:2.35,reach:1.83,height:-.66,width:.36,pause:6},
-  bee:{duration:1.65,reach:1.28,height:.74,width:.51,pause:3.8}
+  bee:{duration:1.65,reach:1.28,height:.74,width:.51,pause:3.8},
+  swim:{duration:8.4,reach:2.45,height:0,width:.43,pause:8}
 };
 
 export function excursionFor(spec) {
@@ -92,6 +120,30 @@ export function excursionPosition(bird,t,out) {
   const y=plunge?MathUtils.lerp(bird.land.y,-.22,drop):height<0?Math.max(.13,bird.land.y+height*outbound):bird.land.y+height*outbound;
   return out.set(bird.land.x+Math.sin(yaw)*reach*outbound+Math.cos(yaw)*sideways,
     y,bird.land.z+Math.cos(yaw)*reach*outbound-Math.sin(yaw)*sideways);
+}
+
+export function cormorantSwim(bird,t,out,action) {
+  if (t<.22 || t>.78) {
+    const progress=t<.22?t/.22:(1-t)/.22;
+    const eased=MathUtils.smoothstep(progress,0,1);
+    const distance=eased*1.03;
+    out.copy(bird.land);
+    out.x+=Math.sin(bird.perch.yaw)*distance;
+    out.z+=Math.cos(bird.perch.yaw)*distance;
+    out.y=MathUtils.lerp(bird.land.y,.026,eased)+Math.sin(eased*Math.PI)*.48;
+    return;
+  }
+  const progress=(t-.22)/.56;
+  const distance=1.03+Math.sin(progress*Math.PI)*1.75;
+  const lateral=Math.sin(progress*tau)*.42;
+  out.copy(bird.land);
+  out.x+=Math.sin(bird.perch.yaw)*distance+Math.cos(bird.perch.yaw)*lateral;
+  out.z+=Math.cos(bird.perch.yaw)*distance-Math.sin(bird.perch.yaw)*lateral;
+  const dip=Math.max(0,Math.sin((progress-.19)*Math.PI/.62))**8;
+  out.y=.026-dip*.66;
+  action.swimming=true;
+  action.submerged=out.y<-.13;
+  action.neck=dip*.85;
 }
 
 export function wingPower(bird,time) {

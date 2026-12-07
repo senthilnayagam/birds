@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { makeBird, poseBird } from './bird.js';
 import { seeded } from './world.js';
-import { excursionFor, excursionPosition, flightEnvelope, flightPosition, groundMotion, naturalPerching, wingPower } from './movement.js';
+import { cormorantSwim, excursionFor, excursionPosition, flightEnvelope, flightPosition, groundMotion, naturalPerching, wingPower } from './movement.js';
 
 const lead = new T.Vector3();
 const previous = new T.Vector3();
@@ -44,10 +44,12 @@ export class Flock {
       const settings = { cinematicScale: perch.type==='tree'?1.75:1.9 };
       const flying = makeBird(spec,settings);
       const sitting = makeBird(spec,{...settings,flight:false});
+      const drying=spec.excursion==='swim'?makeBird(spec,{...settings,flight:false,spread:true}):null;
       const loop = new T.Group();
       loop.add(flying.root,sitting.root);
+      if (drying) loop.add(drying.root);
       this.root.add(loop);
-      return {spec, flying, sitting, loop, perch, envelope:flightEnvelope(spec), excursion:excursionFor(spec), action:{}, state:'flight', since:this.time, phase:random()*tau,
+      return {spec, flying, sitting, drying, loop, perch, envelope:flightEnvelope(spec), excursion:excursionFor(spec), action:{}, state:'flight', since:this.time, phase:random()*tau,
         delay:random()*2.4, side:(random()-.5)*8.1, back:(random()-.5)*8.4,
         altitude:random()*3.6, initialOffset:random()*tau,
         start:new T.Vector3(), land:new T.Vector3(), heading:0, pitch:0, bank:0};
@@ -106,14 +108,19 @@ export class Flock {
     bird.action.gait=null;
     bird.action.display=0;
     bird.action.submerged=false;
+    bird.action.swimming=false;
+    bird.action.neck=0;
     bird.action.yaw=bird.perch.yaw;
     if (resting) {
       bird.loop.position.copy(bird.land);
       if (this.behavior==='natural') groundMotion(bird,this.time,bird.loop.position,bird.action);
     } else if (bird.state==='excursion') {
       const t=Math.min(transition/bird.excursion.duration,1);
-      excursionPosition(bird,t,bird.loop.position);
-      bird.action.submerged=bird.spec.excursion==='plunge' && bird.loop.position.y<-.075;
+      if (bird.drying) cormorantSwim(bird,t,bird.loop.position,bird.action);
+      else {
+        excursionPosition(bird,t,bird.loop.position);
+        bird.action.submerged=bird.spec.excursion==='plunge' && bird.loop.position.y<-.075;
+      }
       landing=Math.max(0,(t-.80)*5);
       if (t===1) {
         bird.state='perched';
@@ -167,11 +174,16 @@ export class Flock {
     bird.loop.rotation.set(bird.pitch,bird.heading,bird.bank+clingRoll,'YXZ');
 
     const perched=bird.state==='perched';
-    bird.flying.root.visible=!perched && !bird.action.submerged;
-    bird.sitting.root.visible=perched;
+    const restingInWater=bird.action.swimming;
+    const drying=bird.drying && perched && this.behavior==='natural' && transition>1.15 && transition<4.9;
+    const visible=!bird.action.submerged;
+    const active=drying?bird.drying:perched||restingInWater?bird.sitting:bird.flying;
+    bird.flying.root.visible=active===bird.flying && visible;
+    bird.sitting.root.visible=active===bird.sitting && visible;
+    if (bird.drying) bird.drying.root.visible=active===bird.drying && visible;
     const wings=wingPower(bird,this.time);
-    poseBird(perched?bird.sitting:bird.flying,this.time,bird.phase,Math.max(wings,landing*.69),landing,bird.action);
-    return perched;
+    poseBird(active,this.time,bird.phase,Math.max(wings,landing*.69),landing,bird.action);
+    return perched||restingInWater;
   }
 
   update(dt) {
