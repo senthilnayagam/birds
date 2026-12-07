@@ -84,8 +84,9 @@ function tint(color, factor) {
 }
 
 function createParts(s) {
-  const [baseWidth,h,l,span,bill,tail,leg] = forms[s.form];
+  const [baseWidth,h,l,span,baseBill,tail,leg] = forms[s.form];
   const w=baseWidth*(s.bulk??1);
+  const bill=baseBill*(s.billLength??1);
   const [back,head,belly,wing,beak,foot] = s.colors;
   const form = s.form;
   const longNeck = ['heron','cormorant','ibis','stork','flamingo','peafowl'].includes(form);
@@ -110,7 +111,17 @@ function createParts(s) {
       }
     }
   }
-  if (s.throat) body.oval(0,headY-.075,headZ+.037,headSize*.73,headSize*.86,headSize*.61,s.throat);
+  if (s.neckRing) {
+    const ring = new T.TorusGeometry(.071,.005,8,32).rotateX(Math.PI*.42).rotateZ(.12);
+    body.add(ring.clone().scale(1.16,1,1).translate(0,headY*.66,headZ*.74),s.neckRing);
+    body.add(ring.scale(1.16,1,1).translate(0,headY*.59,headZ*.75),'#324c35');
+  }
+  if (s.scruff) {
+    for (const side of [-1,1]) for (let i=0;i<6;i++) {
+      body.feather(V(side*w*.46,h*.73,-.03-i*.022),V(side*w*.90,h*.48,-.10-i*.022),.022,tint(s.scruff,.74+(i%3)*.10));
+    }
+  }
+  if (s.throat) (gloss??body).oval(0,headY-.075,headZ+.037,headSize*.73,headSize*.86,headSize*.61,s.throat);
   if (s.vent) body.oval(0,-h*.57,-l*.72,w*.49,h*.44,l*.33,s.vent);
   if (s.spots) {
     for (const side of [-1,1]) for (let i=0;i<12;i++) {
@@ -123,6 +134,7 @@ function createParts(s) {
 
   const skull = new Parts();
   skull.oval(0,0,0,headSize*.91,headSize,headSize*1.13,head);
+  if (s.crown) skull.oval(0,headSize*.68,headSize*.40,headSize*.51,headSize*.34,headSize*.51,s.crown);
   for (const side of [-1,1]) {
     if (s.cheek) skull.oval(side*headSize*.72,-.023,.019,headSize*.25,headSize*.44,headSize*.69,s.cheek);
     if (s.eyePatch) skull.oval(side*headSize*.85,.015,.033,headSize*.22,headSize*.32,headSize*.60,s.eyePatch);
@@ -154,8 +166,8 @@ function createParts(s) {
   if (s.crest) {
     for (let i=0; i<4; i++) {
       const x = (i-1.5)*.022;
-      const tall = form==='peafowl' || s.id==='red-whiskered-bulbul';
-      const tip = V(x*1.35,headSize+(tall?.109:.061)-Math.abs(x),-.058);
+      const crestHeight=s.crestHeight??(form==='peafowl'?.109:.061);
+      const tip = V(x*1.35,headSize+crestHeight-Math.abs(x),-.058);
       skull.rod(V(x*.33,headSize*.67,.005),tip,.009,s.crest);
       if (form==='peafowl') skull.oval(tip.x,tip.y,tip.z,.013,.013,.010,s.crest);
     }
@@ -167,14 +179,17 @@ function createParts(s) {
     const distance = tail*(s.tail??1)*(s.fork ? .58+spread*.45 : 1-spread*.22);
     tailParts.feather(V(i*.009,0,0),V(i*(s.fork?.035:.027),-.015,-distance),.024,tint(s.tailColor??wing,.88+spread*.15));
   }
-  if (s.train) {
-    for(let i=-7;i<=7;i++) {
-      const x = i*.026;
-      const z = -.77+Math.abs(i)*.024;
-      tailParts.feather(V(i*.005,0,0),V(x,0,z-.04),.030,tint('#537a42',.84+Math.abs(i)*.05));
-      tailParts.oval(x,.008,z+.018,.022,.009,.023,'#a59443');
-      tailParts.oval(x,.016,z+.018,.015,.004,.015,'#235e74');
-      tailParts.oval(x,.019,z+.018,.008,.003,.010,'#3a3b58');
+  const train=s.train?new Parts():null;
+  if (train) {
+    for(let i=-13;i<=13;i++) {
+      const angle=i*.078;
+      const length=.84+Math.cos(i*.8)*.10;
+      const x=Math.sin(angle)*length;
+      const z=-Math.cos(angle)*length;
+      train.feather(V(0,0,0),V(x,0,z-.044),.040,tint('#537a42',.83+Math.abs(i)*.034));
+      train.oval(x,.008,z+.041,.030,.009,.033,'#ac9b49');
+      train.oval(x,.016,z+.041,.022,.004,.022,'#257a8e');
+      train.oval(x,.019,z+.041,.011,.003,.013,'#2c345c');
     }
   }
 
@@ -221,7 +236,7 @@ function createParts(s) {
     return parts.finish();
   }
 
-  return {w,h,l,leg,headY,headZ,body:body.finish(),skull:skull.finish(),tail:tailParts.finish(),feet,gloss:gloss?.finish(),
+  return {w,h,l,leg,headY,headZ,body:body.finish(),skull:skull.finish(),tail:tailParts.finish(),feet,train:train?.finish(),gloss:gloss?.finish(),
     wings:[makeWing(-1,false),makeWing(1,false)], folded:[makeWing(-1,true),makeWing(1,true)]};
 }
 
@@ -240,6 +255,8 @@ export function makeBird(spec, {flight=true, cinematicScale=1}={}) {
   attach('Body', model.body);
   const head = attach('Head',model.skull,0,model.headY,model.headZ);
   const tail = attach('Tail',model.tail,0,.016,-model.l*.77);
+  const train=model.train?attach('Train',model.train,0,.012,-model.l*.73):null;
+  if (train) train.scale.x=.25;
   if (model.gloss) attach('NeckSheen',model.gloss,0,0,0,iridescent);
   const legs=new T.Group();
   legs.name='Legs';
@@ -260,7 +277,7 @@ export function makeBird(spec, {flight=true, cinematicScale=1}={}) {
   root.userData.groundClearance = (model.leg+model.h*.69+.012)*size;
   root.userData.species = spec.name;
   root.userData.scientificName = spec.scientific;
-  return {root, head, tail, legs, feet, wings, spec, flight};
+  return {root, head, tail, legs, feet, train, wings, spec, flight};
 }
 
 export function wingbeatDuration(spec) {
@@ -272,7 +289,13 @@ export function poseBird(bird,time,phase=0,power=1,landing=0,activity={}) {
     const idle = time*Math.PI/6;
     bird.head.rotation.y = Math.sin(idle*3+phase)*.12 + Math.sin(idle+phase)*.12;
     bird.head.rotation.x = Math.sin(idle*4+phase)*.06;
-    bird.tail.rotation.x = (bird.spec.train?.22:.08)+Math.sin(idle*2+phase)*.05;
+    bird.tail.rotation.x = (bird.spec.tailLift??.08)+Math.sin(idle*2+phase)*.05;
+    if (bird.spec.tailFlick) bird.tail.rotation.x+=Math.max(0,Math.sin(time*5+phase))**5*bird.spec.tailFlick;
+    if (bird.train) {
+      const display=activity.display??Math.max(0,Math.sin(idle))**6;
+      bird.train.rotation.x=.06+display*1.26;
+      bird.train.scale.x=.25+display*.75;
+    }
     if (bird.spec.ground==='wag') bird.tail.rotation.x+=Math.sin(time*9+phase)*.24;
     if (activity.gait) {
       const {gait,step}=activity;
@@ -293,4 +316,5 @@ export function poseBird(bird,time,phase=0,power=1,landing=0,activity={}) {
   bird.head.rotation.x = -.10 + flap*.035*power;
   bird.tail.rotation.x = -.13 + flap*.12*power + landing*.28;
   bird.legs.rotation.x = 1.25*(1-landing);
+  if (bird.train) bird.train.rotation.x=-.09;
 }

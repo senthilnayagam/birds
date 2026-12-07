@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { makeBird, poseBird } from './bird.js';
 import { seeded } from './world.js';
-import { flightEnvelope, flightPosition, groundMotion, naturalPerching } from './movement.js';
+import { excursionFor, excursionPosition, flightEnvelope, flightPosition, groundMotion, naturalPerching } from './movement.js';
 
 const lead = new T.Vector3();
 const previous = new T.Vector3();
@@ -47,7 +47,7 @@ export class Flock {
       const loop = new T.Group();
       loop.add(flying.root,sitting.root);
       this.root.add(loop);
-      return {spec, flying, sitting, loop, perch, envelope:flightEnvelope(spec), action:{}, state:'flight', since:this.time, phase:random()*tau,
+      return {spec, flying, sitting, loop, perch, envelope:flightEnvelope(spec), excursion:excursionFor(spec), action:{}, state:'flight', since:this.time, phase:random()*tau,
         delay:random()*2.4, side:(random()-.5)*8.1, back:(random()-.5)*8.4,
         altitude:random()*3.6, initialOffset:random()*tau,
         start:new T.Vector3(), land:new T.Vector3(), heading:0, pitch:0, bank:0};
@@ -93,6 +93,10 @@ export class Flock {
       bird.state='takeoff';
       bird.since=this.time;
     }
+    if (bird.state==='perched' && this.behavior==='natural' && bird.excursion && age>bird.excursion.pause+bird.delay*1.5) {
+      bird.state='excursion';
+      bird.since=this.time;
+    }
     const transition=this.time-bird.since;
     previous.copy(bird.loop.position);
     const resting=bird.state==='perched';
@@ -100,10 +104,19 @@ export class Flock {
     const leaving=bird.state==='takeoff';
     let landing=0;
     bird.action.gait=null;
+    bird.action.display=0;
     bird.action.yaw=bird.perch.yaw;
     if (resting) {
       bird.loop.position.copy(bird.land);
       if (this.behavior==='natural') groundMotion(bird,this.time,bird.loop.position,bird.action);
+    } else if (bird.state==='excursion') {
+      const t=Math.min(transition/bird.excursion.duration,1);
+      excursionPosition(bird,t,bird.loop.position);
+      landing=Math.max(0,(t-.80)*5);
+      if (t===1) {
+        bird.state='perched';
+        bird.since=this.time;
+      }
     } else if (incoming) {
       const t=Math.min(transition/2.15,1);
       const offset=Math.max(.48,bird.flying.root.scale.x*.65);

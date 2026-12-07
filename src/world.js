@@ -161,6 +161,25 @@ export function makeWorld(scene) {
     perches.push({type:'ground',position:v(-9+i*.91,0,-3.10+Math.sin(i*1.6)*.63),yaw:i*1.33});
     perches.push({type:'ground',position:v(-9+i*.91,0,8.5+Math.sin(i*1.3)*.58),yaw:i*1.08});
   }
+  // Shrub twigs, flowers and exposed lookout posts supply close, reachable targets.
+  for (let i=0;i<18;i++) {
+    const x=-10+(i%9)*2.4;
+    const z=i<9?-.7:-4.3;
+    for(let j=0;j<3;j++) {
+      const yaw=i*.87+j*2.094;
+      const end=v(x+Math.sin(yaw)*.53,.65+j*.16,z+Math.cos(yaw)*.53);
+      branch(v(x,.04,z),end,.027,trunks[j]);
+      boulder(x+Math.sin(yaw)*.28,.43,z+Math.cos(yaw)*.28,.36,.31,.29,foliage[(i+j)%5]);
+      perches.push({type:'low',position:end.clone().add(v(0,.018,0)),yaw});
+      if(i%2===0) {
+        for(let k=0;k<3;k++) boulder(end.x+(k-1)*.048,end.y-.022,end.z,.054,.059,.052,k===1?'#bd6578':'#dd8b99');
+        perches.push({type:'flower',position:end.clone().add(v(0,.035,0)),yaw:yaw+Math.PI});
+      }
+    }
+    const post=v(x,.94+(i%3)*.26,z-.46);
+    branch(v(post.x,0,post.z),post,.065,'#7e6c52');
+    perches.push({type:'exposed',position:post,yaw:.75+i*1.8});
+  }
   for(let i=0;i<17;i++) {
     const x=-53+i*6.3, z=between(-93,-69);
     boulder(x,-2,z,between(9,22),between(6,13),between(7,13),i%2?'#7d8c7e':'#758879');
