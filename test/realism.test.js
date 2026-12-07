@@ -66,7 +66,7 @@ test('full flocks have unique perches and respond to takeoff and land commands',
     for (const [behavior,perched] of [['perch',48],['flight',0],['perch',48]]) {
       flock.behavior=behavior;
       const result=advance(flock,6);
-      assert.deepEqual(result,{perched,flying:48-perched},group[0].id);
+      assert.deepEqual(result,{perched,flying:48-perched,swimming:0},group[0].id);
       assert.ok(flock.birds.every(b=>[...b.loop.position,...b.loop.quaternion].every(Number.isFinite)));
     }
   }

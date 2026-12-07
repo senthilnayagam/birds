@@ -130,15 +130,15 @@ function bodyShell(w,h,l,back,belly) {
   return geometry;
 }
 
-function taperedBill(parts,base,tip,width,arch,color) {
+function taperedBill(parts,base,tip,width,arch,color,{curve=1,tipColor=color}={}) {
   const shape=[[0,1],[.23,.91],[.52,.64],[.80,.33],[.96,.14],[1,.035]];
-  const vertices=[];
   const point=(along,radius,angle)=>{
     const x=Math.cos(angle)*width*radius;
-    const y=Math.sin(angle)*width*radius*.69;
-    return base.clone().lerp(tip,along).add(V(x,y+Math.sin(Math.PI*along)*arch,0));
+    const y=base.y+(tip.y-base.y)*along**curve+Math.sin(angle)*width*radius*.69+Math.sin(Math.PI*along)*arch;
+    return V(x,y,T.MathUtils.lerp(base.z,tip.z,along));
   };
   for(let j=1;j<shape.length;j++){
+    const vertices=[];
     for(let i=0;i<12;i++){
       const left=i*Math.PI/6;
       const right=(i+1)*Math.PI/6;
@@ -146,11 +146,42 @@ function taperedBill(parts,base,tip,width,arch,color) {
       const c=point(...shape[j],left),d=point(...shape[j],right);
       vertices.push(...a,...b,...c,...b,...d,...c);
     }
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    geometry.computeVertexNormals();
+    parts.add(geometry,j>=3?tipColor:color);
   }
-  const geometry=new T.BufferGeometry();
-  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-  geometry.computeVertexNormals();
-  parts.add(geometry,color);
+}
+
+function neckMarkings(parts,s,xRadius,headY,headZ,headSize) {
+  const centerY=headY*.64;
+  const centerZ=headZ*.73;
+  const vertical=headSize*1.21;
+  for(const side of [-1,1]){
+    const surface=(y,z,pad=0)=>{
+      const section=Math.max(.04,1-((y-centerY)/vertical)**2-((z-centerZ)/headSize)**2);
+      return V(side*(Math.sqrt(section)*xRadius+pad),y,z);
+    };
+    if(s.neckRing){
+      const line=[surface(centerY-.058,centerZ+.054,.016),surface(centerY-.017,centerZ+.016,.014),
+        surface(centerY+.028,centerZ-.016,.013),surface(centerY+.056,centerZ-.036,.009)];
+      curve(parts,line,.008,s.neckRing);
+      curve(parts,line.map(p=>p.clone().add(V(0,-.009,0))),.006,'#324c35');
+    }
+    if(s.spots){
+      const ink=new T.Color(s.neck);
+      const slope=s.id==='spotted-dove'?-.62:-.35;
+      for(let i=0;i<4;i++){
+        const z=centerZ-.051+i*.023;
+        for(let j=0;j<4;j++){
+          const y=centerY+.037+j*.022+(z-centerZ)*slope;
+          const point=surface(y,z,.006);
+          if(i===0 || j===0) parts.oval(...point,.011,.018,.018,ink);
+          parts.oval(point.x+side*.007,point.y,point.z,.008,.007,.008,s.spots);
+        }
+      }
+    }
+  }
 }
 
 function createParts(s,flight) {
@@ -188,11 +219,7 @@ function createParts(s,flight) {
       }
     }
   }
-  if (s.neckRing) {
-    const ring = new T.TorusGeometry(.071,.005,8,32).rotateX(Math.PI*.42).rotateZ(.12);
-    body.add(ring.clone().scale(1.16,1,1).translate(0,headY*.66,headZ*.74),s.neckRing);
-    body.add(ring.scale(1.16,1,1).translate(0,headY*.59,headZ*.75),'#324c35');
-  }
+  if (s.neckRing || s.spots) neckMarkings(body,s,headSize*.98,headY,headZ,headSize);
   if (s.scruff) {
     for (const side of [-1,1]) for (let i=0;i<6;i++) {
       body.feather(V(side*w*.46,h*.73,-.03-i*.022),V(side*w*.90,h*.48,-.10-i*.022),.022,tint(s.scruff,.74+(i%3)*.10));
@@ -208,15 +235,6 @@ function createParts(s,flight) {
     }
   }
   if (s.vent) body.oval(0,-h*.57,-l*.72,w*.49,h*.44,l*.33,s.vent);
-  if (s.spots) {
-    for (const side of [-1,1]) for (let i=0;i<12;i++) {
-      const z=headZ*.72-.055+(i%4)*.029;
-      const y=headY*.64-.025+Math.floor(i/4)*.027;
-      const x=Math.sqrt(Math.max(.22,1-((z-headZ*.72)/headSize)**2))*headSize*.99;
-      body.oval(side*x,y,z,.007,.008,.009,s.spots);
-    }
-  }
-
   const skull = new Parts();
   skull.oval(0,0,0,headSize*.91,headSize,headSize*1.13,head);
   if (s.crown) skull.oval(0,headSize*.68,headSize*.40,headSize*.51,headSize*.34,headSize*.51,s.crown);
@@ -242,10 +260,9 @@ function createParts(s,flight) {
     skull.rod(billBase,lower,billWidth*.62,beak);
     skull.rod(lower,billTip,billWidth*.46,beak);
   } else if (curved || hook) {
-    const mid = billBase.clone().lerp(billTip,.56).add(V(0,.012,0));
-    billTip.y -= form==='ibis'?.10:hook?.052:.037;
-    skull.rod(billBase,mid,billWidth,beak);
-    skull.rod(mid,billTip,billWidth*.74,form==='flamingo'?'#352e38':beak);
+    billTip.y-=form==='ibis'?.12:hook?.055:.032;
+    const tipColor=form==='flamingo'?'#352e38':beak;
+    taperedBill(skull,billBase,billTip,billWidth,hook?.026:.014,beak,{curve:hook?2.65:1.85,tipColor});
   } else {
     taperedBill(skull,billBase,billTip,billWidth,s.billArch??.008,beak);
   }

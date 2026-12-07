@@ -37,6 +37,7 @@ button.glass:hover {background:#293b31}
 .activity span {display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
 .activity i {width:6px;height:6px;border-radius:100%;background:#d9e4a5;margin-right:3px}
 .activity span:nth-child(2) i {background:#efc47e}
+.activity span:nth-child(3) i {background:#97c8cf}
 .gesture {color:#fff5df;font-size:.73rem;font-weight:600;text-shadow:0 1px 8px #233124}
 #render-error {inset:40% 15% auto;text-align:center;background:#354236;padding:16px}
 .panel {height:100vh;height:100svh;overflow:auto;background:var(--panel);border-left:1px solid #57634a42;scrollbar-color:#b4baa7 transparent;scrollbar-width:thin}
@@ -84,3 +85,5 @@ body[data-view=bird] .subtitle {visibility:hidden}
   .glass {font-size:.69rem;padding:8px 11px}
 }
 @media(max-width:400px) {.stage-header {top:56px}.gesture {font-size:.65rem}}
+
+@media(max-width:465px) {.activity {gap:8px}.stage-bottom {flex-wrap:wrap}}

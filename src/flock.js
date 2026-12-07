@@ -224,7 +224,8 @@ export class Flock {
     if (bird.drying) bird.drying.root.visible=active===bird.drying && visible;
     const wings=wingPower(bird,this.time);
     poseBird(active,this.time,bird.phase,Math.max(wings,landing*.69),landing,bird.action);
-    return perched||restingInWater;
+    if (restingInWater) return 'swimming';
+    return perched?'perched':'flying';
   }
 
   relocate(bird,destination) {
@@ -237,8 +238,8 @@ export class Flock {
 
   update(dt) {
     this.time+=dt;
-    let perched=0;
-    for(const bird of this.birds) perched+=this.move(bird,dt);
-    return {perched, flying:this.birds.length-perched};
+    const activity={perched:0,flying:0,swimming:0};
+    for(const bird of this.birds) activity[this.move(bird,dt)]++;
+    return activity;
   }
 }

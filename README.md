@@ -1,6 +1,6 @@
 # Birds
 
-A local Three.js project for procedural birds, inspired by the [Forest generator](https://github.com/senthilnayagam/forest). The first catalog covers 37 familiar Tamil Nadu birds, including city birds, woodland birds, birds often seen in open sky, and wetland species. The models use stylized geometry with species-specific silhouettes, plumage and markings.
+A local Three.js project for procedural birds, inspired by the [Forest generator](https://github.com/senthilnayagam/forest). The first catalog covers 37 familiar Tamil Nadu birds, including city birds, woodland birds, birds often seen in open sky, and wetland species. The models use stylized geometry with species-specific silhouettes, plumage and markings. See the [realism scorecard](REALISM.md) for per-species scores.
 
 ## Run locally
 
@@ -15,12 +15,16 @@ Open [http://localhost:5173](http://localhost:5173), or use the port Vite prints
 
 ## Use the scene
 
-- **Habitat** follows a mixed or single-species flock of 1–48 birds. In Natural mode, birds alternate between flying and using branches, the stone wall, or the ground based on the species preset. To direct the flock, choose Take flight or Land & perch.
+- **Habitat** follows a mixed or single-species flock of 1–48 birds. In Natural mode, ground birds walk or hop, aerial birds use species-specific flight paths, and wetland birds can hunt, wade or swim. Peafowl may display on the ground and fly to a branch at dusk. To direct the flock, choose Take flight or Land & perch.
 - **Inspect bird** opens a close-up with perched and flying poses. Use the search and habitat filters to find species by name.
 - **Export GLB** saves one bird at approximate real-world size with a looping wingbeat or perched idle animation. Export uses the inspector pose. From Habitat, export uses the flight pose. Import the GLB into Blender or another compatible 3D tool for shot layout.
 - Drag to orbit. Scroll or pinch to zoom. Use the light control to switch between dawn, daylight and dusk.
 
 Link directly to a close-up with `?view=bird&species=rose-ringed-parakeet`. The Habitat view enlarges the birds for visibility. Flock movement, perch choice and model proportions are designed for visual composition.
+
+## Verify locally
+
+Run `npm test` for model and GLB checks, 48-bird landing and takeoff scenarios, and representative behavior tests.
 
 ## Extend the catalog
 

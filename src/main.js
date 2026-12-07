@@ -118,9 +118,11 @@ function updateUrl() {
   history.replaceState(null,'',location.pathname+'?'+params+location.hash);
 }
 
-function updateStats({flying,perched}) {
+function updateStats({flying,perched,swimming}) {
   if (byId('flying').textContent!==String(flying)) byId('flying').textContent=flying;
   if (byId('perched').textContent!==String(perched)) byId('perched').textContent=perched;
+  if (byId('swimming').textContent!==String(swimming)) byId('swimming').textContent=swimming;
+  byId('swimming-stat').hidden=swimming===0;
 }
 
 function rebuildFlock() {
