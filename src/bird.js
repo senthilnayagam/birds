@@ -3,23 +3,23 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBill } from './bill.js';
 
 const forms = {
-  // Body width, height and length, wing radius, bill length, tail length, leg height, flap rate
-  songbird:  [.12,.14,.22,.49,.11,.23,.12, 7],
-  myna:      [.14,.15,.24,.48,.14,.23,.12, 6],
-  crow:      [.14,.16,.26,.57,.17,.24,.12, 4.4],
-  dove:      [.16,.17,.25,.54,.09,.28,.10, 6],
-  parrot:    [.13,.15,.23,.48,.08,.47,.11, 5.6],
-  sunbird:   [.11,.13,.21,.45,.18,.22,.11, 9],
-  swift:     [.09,.10,.21,.66,.05,.25,.07, 8],
-  raptor:    [.13,.15,.24,.73,.08,.26,.13, 3.5],
-  kingfisher:[.14,.15,.21,.45,.24,.13,.08, 7.5],
-  peafowl:   [.16,.17,.26,.53,.08,.46,.23, 4],
-  heron:     [.12,.15,.23,.67,.22,.15,.30, 3.2],
-  cormorant: [.13,.14,.26,.64,.20,.22,.12, 4.6],
-  ibis:      [.13,.14,.24,.68,.28,.16,.27, 3.5],
-  stork:     [.14,.16,.24,.72,.23,.18,.32, 2.8],
-  wader:     [.13,.15,.22,.55,.12,.19,.23, 5],
-  flamingo:  [.12,.15,.24,.68,.12,.17,.48, 3.2]
+  // Body width, height and length, wing radius, tail length, leg height, flap rate
+songbird:  [.12,.14,.22,.49,.23,.12, 7],
+myna:      [.14,.15,.24,.48,.23,.12, 6],
+crow:      [.14,.16,.26,.57,.24,.12, 4.4],
+dove:      [.16,.17,.25,.54,.28,.10, 6],
+parrot:    [.13,.15,.23,.48,.47,.11, 5.6],
+sunbird:   [.11,.13,.21,.45,.22,.11, 9],
+swift:     [.09,.10,.21,.66,.25,.07, 8],
+raptor:    [.13,.15,.24,.73,.26,.13, 3.5],
+kingfisher:[.14,.15,.21,.45,.13,.08, 7.5],
+peafowl:   [.16,.17,.26,.53,.46,.23, 4],
+heron:     [.12,.15,.23,.67,.15,.30, 3.2],
+cormorant: [.13,.14,.26,.64,.22,.12, 4.6],
+ibis:      [.13,.14,.24,.68,.16,.27, 3.5],
+stork:     [.14,.16,.24,.72,.18,.32, 2.8],
+wader:     [.13,.15,.22,.55,.19,.23, 5],
+flamingo:  [.12,.15,.24,.68,.17,.48, 3.2]
 };
 const longNeckForms=new Set(['heron','cormorant','ibis','stork','flamingo','peafowl']);
 const sphere = new T.SphereGeometry(1, 16, 10);
@@ -131,29 +131,6 @@ function bodyShell(w,h,l,back,belly) {
   return geometry;
 }
 
-function taperedBill(parts,base,tip,width,arch,color,{curve=1,tipColor=color}={}) {
-  const shape=[[0,1],[.23,.91],[.52,.64],[.80,.33],[.96,.14],[1,.035]];
-  const point=(along,radius,angle)=>{
-    const x=Math.cos(angle)*width*radius;
-    const y=base.y+(tip.y-base.y)*along**curve+Math.sin(angle)*width*radius*.69+Math.sin(Math.PI*along)*arch;
-    return V(x,y,T.MathUtils.lerp(base.z,tip.z,along));
-  };
-  for(let j=1;j<shape.length;j++){
-    const vertices=[];
-    for(let i=0;i<12;i++){
-      const left=i*Math.PI/6;
-      const right=(i+1)*Math.PI/6;
-      const a=point(...shape[j-1],left),b=point(...shape[j-1],right);
-      const c=point(...shape[j],left),d=point(...shape[j],right);
-      vertices.push(...a,...b,...c,...b,...d,...c);
-    }
-    const geometry=new T.BufferGeometry();
-    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-    geometry.computeVertexNormals();
-    parts.add(geometry,j>=3?tipColor:color);
-  }
-}
-
 function neckMarkings(parts,s,xRadius,headY,headZ,headSize) {
   const centerY=headY*.64;
   const centerZ=headZ*.73;
@@ -186,12 +163,11 @@ function neckMarkings(parts,s,xRadius,headY,headZ,headSize) {
 }
 
 function createParts(s,flight) {
-  const [baseWidth,baseHeight,baseLength,span,baseBill,tail,leg] = forms[s.form];
+  const [baseWidth,baseHeight,baseLength,span,tail,leg] = forms[s.form];
   const w=baseWidth*(s.bulk??1)*.93;
   const h=baseHeight*(s.form==='dove'?.96:.87);
   const l=baseLength*(s.form==='crow'?1.09:1.04);
-  const bill=baseBill*(s.billLength??1);
-  const [back,head,belly,wing,beak,foot] = s.colors;
+  const [back,head,belly,wing,,foot] = s.colors;
   const form = s.form;
   const longNeck=longNeckForms.has(form);
   const extraNeck = ({heron:.23,cormorant:.15,ibis:.18,stork:.21,flamingo:.42,peafowl:.22})[form] ?? 0;
@@ -249,28 +225,6 @@ function createParts(s,flight) {
     skull.oval(side*headSize*1.08,.024,.053,.0035,.004,.004,'#f0e5cd');
   }
   const modeledBill=createBill(s,headSize);
-  if (!modeledBill) {
-    const billBase = V(0,-.020,headSize*.81);
-    const billTip = V(0,-.026,headSize*.81+bill);
-    const hook = ['parrot','raptor','flamingo'].includes(form);
-    const curved = ['ibis','sunbird','cormorant'].includes(form);
-    const billWidth = headSize*(form==='parrot'?.55:form==='swift'?.40:.33)*(s.billDepth??1);
-    if (s.openBill) {
-      const upper=V(0,.004,billBase.z+bill*.55);
-      const lower=V(0,-.068,billBase.z+bill*.57);
-      skull.rod(billBase,upper,billWidth*.83,beak);
-      skull.rod(upper,billTip,billWidth*.71,beak);
-      skull.rod(billBase,lower,billWidth*.62,beak);
-      skull.rod(lower,billTip,billWidth*.46,beak);
-    } else if (curved || hook) {
-      billTip.y-=form==='ibis'?.12:hook?.055:.032;
-      const tipColor=form==='flamingo'?'#352e38':beak;
-      taperedBill(skull,billBase,billTip,billWidth,hook?.026:.014,beak,{curve:hook?2.65:1.85,tipColor});
-    } else {
-      taperedBill(skull,billBase,billTip,billWidth,s.billArch??.008,beak);
-    }
-    if (s.cere) skull.oval(0,-.002,headSize*.96,.023,.017,.021,s.cere);
-  }
   if (s.crest) {
     for (let i=0; i<4; i++) {
       const x = (i-1.5)*.022;
@@ -372,7 +326,7 @@ export function makeBird(spec, {flight=true, cinematicScale=1, spread=false}={})
   attach('Body', model.body);
   const neck=model.neck?attach('Neck',model.neck,...model.neckBase):null;
   const head = attach('Head',model.skull,0,model.headY-(neck?model.neckBase.y:0),model.headZ-(neck?model.neckBase.z:0),material,neck??root);
-  if (model.bill) attach('Bill',model.bill,0,0,0,material,head);
+  attach('Bill',model.bill,0,0,0,material,head);
   const tail = attach('Tail',model.tail,0,.016,-model.l*.77);
   const train=model.train?attach('Train',model.train,0,.012,-model.l*.73):null;
   if (train) train.scale.x=.25;
@@ -391,7 +345,7 @@ export function makeBird(spec, {flight=true, cinematicScale=1, spread=false}={})
     }
     return mesh;
   });
-  const size = (spec.length/(2.4*model.l+forms[spec.form][5]*(spec.tail??1)))/100 * cinematicScale;
+  const size = (spec.length/(2.4*model.l+forms[spec.form][4]*(spec.tail??1)))/100 * cinematicScale;
   root.scale.setScalar(size);
   root.userData.groundClearance = (model.leg+model.h*.69+.012)*size;
   root.userData.species = spec.name;
@@ -400,7 +354,7 @@ export function makeBird(spec, {flight=true, cinematicScale=1, spread=false}={})
 }
 
 export function wingbeatDuration(spec) {
-  return 1/forms[spec.form][7];
+  return 1/forms[spec.form][6];
 }
 
 export function poseBird(bird,time,phase=0,power=1,landing=0,activity={}) {
@@ -428,11 +382,11 @@ export function poseBird(bird,time,phase=0,power=1,landing=0,activity={}) {
     }
     return;
   }
-  const flap = Math.sin(time*forms[bird.spec.form][7]*Math.PI*2+phase);
+  const flap = Math.sin(time*forms[bird.spec.form][6]*Math.PI*2+phase);
   bird.wings.forEach((mesh,i) => {
     const side=i*2-1;
     mesh.rotation.z = side * (.08 + flap*.88*power + landing*.23);
-    mesh.rotation.y = side * (.035 + Math.cos(time*forms[bird.spec.form][7]*Math.PI*2+phase)*.14*power);
+    mesh.rotation.y = side * (.035 + Math.cos(time*forms[bird.spec.form][6]*Math.PI*2+phase)*.14*power);
   });
   bird.head.rotation.x = -.10 + flap*.035*power;
   bird.tail.rotation.x = -.13 + flap*.12*power + landing*.28;
