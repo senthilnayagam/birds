@@ -1,5 +1,7 @@
 # Birds
 
+[Open the Birds demo](https://senthilnayagam.github.io/birds/)
+
 A local Three.js project for procedural birds, inspired by the [Forest generator](https://github.com/senthilnayagam/forest). The catalog covers 61 birds across seven continents, starting with 37 familiar Tamil Nadu birds. The continent label is the bird’s featured region in the catalog. The models use stylized geometry with species-specific silhouettes, plumage and markings. See the [realism scorecard](REALISM.md) for ratings from the original Tamil Nadu catalog review.
 
 ## Run locally
