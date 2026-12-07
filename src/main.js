@@ -246,6 +246,7 @@ byId('behavior').addEventListener('change',event=>{flock.behavior=event.target.v
 byId('pose').addEventListener('change',rebuildInspection);
 byId('light').addEventListener('change',event=>{
   world.setLight(event.target.value);
+  flock.dusk=event.target.value==='dusk';
   inspectScene.background.set({dawn:'#a9b6a4',day:'#a1bac5',dusk:'#ad8e90'}[event.target.value]);
   key.color.set({dawn:'#fff0ce',day:'#fff6e1',dusk:'#ffd0aa'}[event.target.value]);
 });

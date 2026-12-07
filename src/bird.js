@@ -330,13 +330,13 @@ export function poseBird(bird,time,phase=0,power=1,landing=0,activity={}) {
       bird.train.scale.x=.25+display*.75;
     }
     if (bird.spec.ground==='wag') bird.tail.rotation.x+=Math.sin(idle*17+phase)*.24;
+    bird.head.rotation.x+=activity.feed??0;
     if (bird.neck) bird.neck.rotation.x=activity.neck??0;
     if (bird.spread) bird.wings.forEach((wing,i)=>{wing.rotation.z=(i*2-1)*(.26+Math.sin(idle*11+phase)*.045);});
     if (activity.gait) {
       const {gait,step}=activity;
       bird.feet.forEach((foot,i)=>{foot.rotation.x=Math.sin(step+(i && gait!=='hop'?Math.PI:0))*.42;});
       if (gait==='bob') bird.head.rotation.x+=Math.sin(step*2)*.20;
-      bird.head.rotation.x+=activity.feed??0;
     } else {
       bird.feet.forEach(foot=>{foot.rotation.x=0;});
     }

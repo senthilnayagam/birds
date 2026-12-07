@@ -16,6 +16,7 @@ export class Flock {
   birds = [];
   time = 0;
   behavior = 'natural';
+  dusk = false;
   root = new T.Group();
 
   constructor(perches) {
@@ -54,7 +55,26 @@ export class Flock {
         altitude:random()*3.6, initialOffset:random()*tau,
         start:new T.Vector3(), land:new T.Vector3(), heading:0, pitch:0, bank:0};
     });
+    for (const bird of this.birds) {
+      bird.home=bird.perch;
+      const shifting=['shrub','canopy','cover'].includes(bird.spec.excursion);
+      const roost=bird.spec.form==='peafowl' && bird.perch.type==='ground';
+      if (!shifting && !roost) continue;
+      const type=roost?'tree':bird.perch.type;
+      const range=roost?Infinity:2.2;
+      let distance=range;
+      for (const perch of this.perches) {
+        if (perch.type!==type || taken.has(perch)) continue;
+        const gap=perch.position.distanceTo(bird.perch.position);
+        if (gap>.24 && gap<distance) {
+          distance=gap;
+          bird.alternate=perch;
+        }
+      }
+      if (bird.alternate) taken.add(bird.alternate);
+    }
     this.birds.forEach(bird=>{
+      if (this.dusk && this.behavior==='natural' && bird.spec.form==='peafowl') bird.perch=bird.alternate??bird.home;
       if (this.behavior==='perch' || (this.behavior==='natural' && naturalPerching(bird,this.time))) {
         this.landPosition(bird);
         bird.loop.position.copy(bird.land);
@@ -78,12 +98,16 @@ export class Flock {
   desired(bird) {
     if (this.behavior==='perch') return true;
     if (this.behavior==='flight') return false;
-    return naturalPerching(bird,this.time);
+    return (this.dusk && bird.spec.form==='peafowl') || naturalPerching(bird,this.time);
   }
 
   move(bird, seconds) {
     const age=this.time-bird.since;
     const wantsPerch=this.desired(bird);
+    if (bird.state==='perched' && this.behavior==='natural' && bird.spec.form==='peafowl') {
+      const destination=this.dusk?bird.alternate??bird.home:bird.home;
+      if (destination!==bird.perch) this.relocate(bird,destination);
+    }
     if (bird.state==='flight' && wantsPerch && age>bird.delay) {
       this.landPosition(bird);
       bird.start.copy(bird.loop.position);
@@ -96,16 +120,24 @@ export class Flock {
       bird.since=this.time;
     }
     if (bird.state==='perched' && this.behavior==='natural' && bird.excursion && age>bird.excursion.pause+bird.delay*1.5) {
-      bird.state='excursion';
-      bird.since=this.time;
+      if (bird.alternate) {
+        const origin=bird.perch;
+        this.relocate(bird,bird.alternate);
+        bird.alternate=origin;
+      } else {
+        bird.state='excursion';
+        bird.since=this.time;
+      }
     }
     const transition=this.time-bird.since;
     previous.copy(bird.loop.position);
     const resting=bird.state==='perched';
     const incoming=bird.state==='landing';
+    const relocating=bird.state==='relocating';
     const leaving=bird.state==='takeoff';
     let landing=0;
     bird.action.gait=null;
+    bird.action.feed=0;
     bird.action.display=0;
     bird.action.submerged=false;
     bird.action.swimming=false;
@@ -122,6 +154,15 @@ export class Flock {
         bird.action.submerged=bird.spec.excursion==='plunge' && bird.loop.position.y<-.075;
       }
       landing=Math.max(0,(t-.80)*5);
+      if (t===1) {
+        bird.state='perched';
+        bird.since=this.time;
+      }
+    } else if (relocating) {
+      const t=Math.min(transition/(bird.spec.train?1.8:.83),1);
+      bird.loop.position.copy(bird.start).lerp(bird.land,ease(t));
+      bird.loop.position.y+=Math.sin(t*Math.PI)*(bird.spec.train?.87:.38);
+      landing=Math.max(0,(t-.73)/.27);
       if (t===1) {
         bird.state='perched';
         bird.since=this.time;
@@ -160,7 +201,7 @@ export class Flock {
       desiredPitch=-Math.atan2(tangent.y,Math.hypot(tangent.x,tangent.z))*.49;
       desiredPitch=T.MathUtils.clamp(desiredPitch,-.42,.32);
     }
-    if (incoming || resting) {
+    if (incoming || relocating || resting) {
       const blend=resting?1:landing;
       desiredYaw+=Math.atan2(Math.sin(bird.action.yaw-desiredYaw),Math.cos(bird.action.yaw-desiredYaw))*blend;
       desiredPitch*=1-blend;
@@ -170,7 +211,7 @@ export class Flock {
     bird.heading+=angle*damping;
     bird.pitch=T.MathUtils.lerp(bird.pitch,desiredPitch,damping);
     bird.bank=T.MathUtils.lerp(bird.bank,resting?0:T.MathUtils.clamp(angle*.63,-.55,.55)*(1-landing),damping);
-    const clingRoll=bird.perch.upsideDown?(resting?Math.PI:landing*Math.PI):0;
+    const clingRoll=bird.perch.upsideDown?(bird.state==='perched'?Math.PI:landing*Math.PI):0;
     bird.loop.rotation.set(bird.pitch,bird.heading,bird.bank+clingRoll,'YXZ');
 
     const perched=bird.state==='perched';
@@ -184,6 +225,14 @@ export class Flock {
     const wings=wingPower(bird,this.time);
     poseBird(active,this.time,bird.phase,Math.max(wings,landing*.69),landing,bird.action);
     return perched||restingInWater;
+  }
+
+  relocate(bird,destination) {
+    bird.start.copy(bird.loop.position);
+    bird.perch=destination;
+    this.landPosition(bird);
+    bird.state='relocating';
+    bird.since=this.time;
   }
 
   update(dt) {
