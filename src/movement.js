@@ -1,4 +1,4 @@
-import { MathUtils, Vector3 } from 'three';
+import { Curve, MathUtils, Vector3 } from 'three';
 
 const tau=Math.PI*2;
 const offset=new Vector3();
@@ -54,36 +54,57 @@ function wadingMotion(bird,time,position,action) {
   action.neck=dip*recovery*profile.angle*(.88+Math.sin(time*5+bird.phase)*.11);
 }
 
-export function flightEnvelope(spec) {
-  if (spec.flightStyle==='flamingo') return {speed:.38,range:1.13,height:3.50,spread:.45,wave:.29,x:-6,z:-8};
-  if (spec.flightStyle==='water-dart') return {speed:.88,range:.83,height:.52,spread:.17,wave:.25,x:-8,z:-12};
-  if (spec.flightStyle==='swift') return {speed:.83,range:.98,height:5.6,spread:.66,wave:1.10};
-  if (spec.flightStyle==='swallow') return {speed:.91,range:1.08,height:.60,spread:.21,wave:.35,x:-5,z:-8};
-  if (spec.flightStyle==='thermal') return {speed:.31,range:1.29,height:9.2,spread:.65,wave:1.55};
-  if (spec.flightStyle==='water-soar') return {speed:.34,range:.88,height:5.25,spread:.70,wave:1.18,x:-6,z:-7};
-  if (spec.flightStyle==='hawk') return {speed:.63,range:.68,height:3.45,spread:.40,wave:.75};
-  if (spec.flightStyle==='direct') return {speed:.64,range:.92,height:4.9,spread:.56,wave:.24};
-  if (spec.flightStyle==='roost') return {speed:.66,range:.55,height:2.25,spread:.45,wave:.60};
-  if (spec.flightStyle==='cover') return {speed:.78,range:.46,height:1.65,spread:.32,wave:.52};
-  if (spec.form==='raptor') return {speed:.29,range:1.29,height:9.2,spread:1,wave:.64};
-  return {speed:.43,range:1,height:4.9,spread:1,wave:.64};
+function flightEnvelope(spec) {
+  if (spec.flightStyle==='flamingo') return {range:1.13,height:3.50,spread:.45,wave:.29,x:-6,z:-8};
+  if (spec.flightStyle==='water-dart') return {range:.83,height:.52,spread:.17,wave:.25,x:-8,z:-12};
+  if (spec.flightStyle==='swift') return {range:.98,height:5.6,spread:.66,wave:1.10};
+  if (spec.flightStyle==='swallow') return {range:1.08,height:.60,spread:.21,wave:.35,x:-5,z:-8};
+  if (spec.flightStyle==='thermal') return {range:1.29,height:9.2,spread:.65,wave:1.55};
+  if (spec.flightStyle==='water-soar') return {range:.88,height:5.25,spread:.70,wave:1.18,x:-6,z:-7};
+  if (spec.flightStyle==='hawk') return {range:.68,height:3.45,spread:.40,wave:.75};
+  if (spec.flightStyle==='direct') return {range:.92,height:4.9,spread:.56,wave:.24};
+  if (spec.flightStyle==='roost') return {range:.55,height:2.25,spread:.45,wave:.60};
+  if (spec.flightStyle==='cover') return {range:.46,height:1.65,spread:.32,wave:.52};
+  if (spec.form==='raptor') return {range:1.29,height:9.2,spread:1,wave:.64};
+  return {range:1,height:4.9,spread:1,wave:.64};
 }
 
-export function flightPosition(bird, t, out) {
-  const {speed,range,height,spread,wave,x=0,z=-1.5}=bird.envelope;
-  const angle=t*speed+(bird.spec.form==='raptor'?.95:0);
-  const direction=angle+.35;
-  const direct=bird.spec.flightStyle==='direct';
-  const dart=bird.spec.flightStyle==='swallow' || bird.spec.flightStyle==='swift';
-  const turn=dart?Math.sin(t*2.9+bird.phase)*.9:0;
-  const cohesion=bird.spec.formation??1;
-  const side=bird.side*spread*cohesion;
-  const back=bird.back*spread*cohesion;
-  return out.set(
-    x+Math.cos(angle)*10*range+turn+Math.cos(direction)*side-Math.sin(direction)*back+Math.sin(t*1.4+bird.phase)*.49*spread,
-    height+bird.altitude*spread+Math.sin(angle*2)*wave+Math.sin(t*1.67+bird.phase)*.33*spread,
-    Math.sin(angle)*(direct?4.4:7.4)*range+z+Math.sin(direction)*side+Math.cos(direction)*back+Math.sin(t*.83+bird.phase)*.58*spread
-  );
+export class FlightPath extends Curve {
+  constructor(bird) {
+    super();
+    const {range,height,spread,wave,x=0,z=-1.5}=flightEnvelope(bird.spec);
+    const cohesion=bird.spec.formation??1;
+    this.side=bird.side*spread*cohesion;
+    this.back=bird.back*spread*cohesion;
+    this.phase=bird.phase;
+    this.offsetX=x;
+    this.offsetZ=z;
+    this.radiusX=10*range;
+    this.radiusZ=(bird.spec.flightStyle==='direct'?4.4:7.4)*range;
+    this.height=height+bird.altitude*spread;
+    this.wave=wave;
+    this.dart=bird.spec.flightStyle==='swallow'||bird.spec.flightStyle==='swift';
+    this.start=bird.spec.form==='raptor'?.15:0;
+    this.speed=bird.spec.cruiseSpeed;
+    this.length=this.getLength();
+  }
+
+  getPoint(fraction,out=new Vector3()) {
+    const angle=fraction*tau;
+    const direction=angle+.35;
+    const turn=this.dart?Math.sin(angle*5+this.phase)*.64:0;
+    return out.set(
+      this.offsetX+Math.cos(angle)*this.radiusX+turn+Math.cos(direction)*this.side-Math.sin(direction)*this.back,
+      this.height+Math.sin(angle*2)*this.wave+Math.sin(angle*3+this.phase)*.27,
+      this.offsetZ+Math.sin(angle)*this.radiusZ+Math.sin(direction)*this.side+Math.cos(direction)*this.back
+    );
+  }
+
+  atTime(time,out) {
+    // Arc-length sampling gives each species its own pace on straight and curved sections.
+    const lap=this.start+time*this.speed/this.length;
+    return this.getPointAt(lap-Math.floor(lap),out);
+  }
 }
 
 export function naturalPerching(bird,time) {

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { makeBird, poseBird } from './bird.js';
 import { seeded } from './world.js';
-import { cormorantSwim, excursionFor, excursionPosition, flightEnvelope, flightPosition, groundMotion, naturalPerching, wingPower } from './movement.js';
+import { cormorantSwim, excursionFor, excursionPosition, FlightPath, groundMotion, naturalPerching, wingPower } from './movement.js';
 
 const lead = new T.Vector3();
 const previous = new T.Vector3();
@@ -50,10 +50,12 @@ export class Flock {
       loop.add(flying.root,sitting.root);
       if (drying) loop.add(drying.root);
       this.root.add(loop);
-      return {spec, flying, sitting, drying, loop, perch, envelope:flightEnvelope(spec), excursion:excursionFor(spec), action:{}, state:'flight', since:this.time, phase:random()*tau,
+      const bird={spec, flying, sitting, drying, loop, perch, excursion:excursionFor(spec), action:{}, state:'flight', since:this.time, phase:random()*tau,
         delay:random()*2.4, side:(random()-.5)*8.1, back:(random()-.5)*8.4,
         altitude:random()*3.6, initialOffset:random()*tau,
         start:new T.Vector3(), land:new T.Vector3(), heading:0, pitch:0, bank:0};
+      bird.path=new FlightPath(bird);
+      return bird;
     });
     for (const bird of this.birds) {
       bird.home=bird.perch;
@@ -81,8 +83,8 @@ export class Flock {
         bird.state='perched';
         bird.heading=bird.perch.yaw;
       } else {
-        flightPosition(bird,this.time,bird.loop.position);
-        flightPosition(bird,this.time+.016,lead);
+        bird.path.atTime(this.time,bird.loop.position);
+        bird.path.atTime(this.time+.016,lead);
         tangent.subVectors(lead,bird.loop.position);
         bird.heading=Math.atan2(tangent.x,tangent.z);
       }
@@ -181,7 +183,7 @@ export class Flock {
       }
     } else if (leaving) {
       const t=Math.min(transition/2.45,1);
-      flightPosition(bird,this.time,target);
+      bird.path.atTime(this.time,target);
       intermediate.copy(bird.start).addScaledVector(lift,Math.sin(t*Math.PI)*2.35);
       bird.loop.position.copy(intermediate).lerp(target,ease(t));
       landing=(1-t)**3;
@@ -190,7 +192,7 @@ export class Flock {
         bird.since=this.time;
       }
     } else {
-      flightPosition(bird,this.time,bird.loop.position);
+      bird.path.atTime(this.time,bird.loop.position);
     }
 
     tangent.subVectors(bird.loop.position,previous);
