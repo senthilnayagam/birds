@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#20271e">
+  <meta name="description" content="An interactive Three.js field atlas of birds, flight and perching.">
+  <title>Birds · Field atlas</title>
+</head>
+<body>
+  <main class="app">
+    <section class="stage" aria-label="Interactive 3D bird scene">
+      <div id="viewport"></div>
+      <header class="stage-header">
+        <p class="eyebrow">WORLD BIRD FIELD ATLAS</p>
+        <h1>Birds</h1>
+        <p class="subtitle">A living study of flight</p>
+      </header>
+      <div class="stage-actions">
+        <button class="glass" id="bird-sound" type="button" aria-label="Bird sounds" aria-pressed="false">Sound off</button>
+        <button class="glass" id="pause" type="button" aria-pressed="false">Pause</button>
+        <button class="glass" id="reset-view" type="button">Reset view</button>
+      </div>
+      <p id="sound-status" role="status" hidden></p>
+      <div class="stage-bottom">
+        <div class="glass activity" aria-label="Bird activity"><span><i></i><strong id="flying">0</strong> flying</span><span><i></i><strong id="perched">0</strong> landed</span><span id="swimming-stat" hidden><i></i><strong id="swimming">0</strong> swimming</span></div>
+        <span class="gesture">Drag to orbit · Scroll to zoom</span>
+      </div>
+      <p id="render-error" role="alert" hidden></p>
+    </section>
+    <aside class="panel" aria-label="Bird and scene controls">
+      <div class="panel-top">
+        <div class="segmented" aria-label="View">
+          <button id="habitat-view" type="button" aria-pressed="true">Habitat</button>
+          <button id="bird-view" type="button" aria-pressed="false">Inspect bird</button>
+        </div>
+        <section class="selected" aria-labelledby="name">
+          <p class="eyebrow" id="habitat-label"></p>
+          <h2 id="name"></h2>
+          <p id="scientific"></p>
+          <p id="field-mark"></p>
+          <div class="selected-tools">
+            <span id="length"></span>
+            <button type="button" id="export">Export GLB <span aria-hidden="true">↓</span></button>
+          </div>
+          <p id="export-status" role="status"></p>
+        </section>
+        <div class="scene-controls" id="habitat-controls">
+          <label class="setting" for="composition">Flock <select id="composition"><option value="mixed">Selected region</option><option value="world">Worldwide mix</option><option value="single">Selected species</option></select></label>
+          <label class="setting" for="behavior">Behavior <select id="behavior"><option value="natural">Natural</option><option value="flight">Take flight</option><option value="perch">Land &amp; perch</option></select></label>
+          <label class="setting range-setting" for="bird-count">Bird count <input id="bird-count" type="range" min="1" max="48" value="18"><output id="count-value" for="bird-count">18</output></label>
+        </div>
+        <div class="scene-controls" id="inspect-controls" hidden>
+          <label class="setting" for="pose">Pose <select id="pose"><option value="perch">Perched</option><option value="flight">In flight</option></select></label>
+        </div>
+        <label class="setting light-setting" for="light">Light <select id="light"><option value="dawn">Dawn</option><option value="day">Daylight</option><option value="dusk">Dusk</option></select></label>
+      </div>
+      <section class="catalog" aria-labelledby="catalog-heading">
+        <div class="catalog-title"><h2 id="catalog-heading">Species</h2><span id="catalog-count"></span></div>
+        <input id="species-search" type="search" autocomplete="off" aria-label="Search species" placeholder="Search birds">
+        <label class="setting continent-setting" for="continent">Continent <select id="continent"><option value="">All continents</option></select></label>
+        <div class="filters" id="filters" aria-label="Filter by habitat"></div>
+        <div id="species-list" class="species-list" aria-label="Species catalog"></div>
+      </section>
+    </aside>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

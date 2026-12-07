@@ -1,0 +1,247 @@
+import * as T from 'three';
+import { makeBird, poseBird } from './bird.js';
+import { seeded } from './world.js';
+import { cormorantSwim, excursionFor, excursionPosition, FlightPath, groundMotion, naturalPerching, wingPower } from './movement.js';
+
+const lead = new T.Vector3();
+const previous = new T.Vector3();
+const target = new T.Vector3();
+const tangent = new T.Vector3();
+const intermediate = new T.Vector3();
+const lift = new T.Vector3(0,1,0);
+const tau = Math.PI * 2;
+const ease = x => x*x*(3-2*x);
+
+export class Flock {
+  birds = [];
+  time = 0;
+  behavior = 'natural';
+  dusk = false;
+  root = new T.Group();
+
+  constructor(perches) {
+    this.perches = perches;
+  }
+
+  rebuild(specs,count) {
+    this.root.clear();
+    const random = seeded(242);
+    const rotateOffsets = new Map();
+    const taken = new Set();
+    this.birds = Array.from({length:count},(_,i)=>{
+      const spec = specs[i%specs.length];
+      const type = spec.preferred[i%spec.preferred.length];
+      const priority = [...new Set([type,...spec.preferred,'wall','tree','ground'])];
+      let perch;
+      for (const location of priority) {
+        const available = this.perches.filter(p=>p.type===location);
+        if (!available.length) continue;
+        const offset = (rotateOffsets.get(location)??0)%available.length;
+        rotateOffsets.set(location,offset+1);
+        perch = [...available.slice(offset),...available.slice(0,offset)].find(p=>!taken.has(p));
+        if (perch) break;
+      }
+      taken.add(perch);
+      const settings = { cinematicScale: perch.type==='tree'?1.75:1.9 };
+      const flying = makeBird(spec,settings);
+      const sitting = makeBird(spec,{...settings,flight:false});
+      const drying=spec.excursion==='swim'?makeBird(spec,{...settings,flight:false,spread:true}):null;
+      const loop = new T.Group();
+      loop.add(flying.root,sitting.root);
+      if (drying) loop.add(drying.root);
+      this.root.add(loop);
+      const bird={spec, flying, sitting, drying, loop, perch, excursion:excursionFor(spec), action:{}, state:'flight', since:this.time, phase:random()*tau,
+        delay:random()*2.4, side:(random()-.5)*8.1, back:(random()-.5)*8.4,
+        altitude:random()*3.6, initialOffset:random()*tau,
+        start:new T.Vector3(), land:new T.Vector3(), heading:0, pitch:0, bank:0};
+      bird.path=new FlightPath(bird);
+      return bird;
+    });
+    for (const bird of this.birds) {
+      bird.home=bird.perch;
+      const shifting=['shrub','canopy','cover'].includes(bird.spec.excursion);
+      const roost=bird.spec.form==='peafowl' && bird.perch.type==='ground';
+      if (!shifting && !roost) continue;
+      const type=roost?'tree':bird.perch.type;
+      const range=roost?Infinity:2.2;
+      let distance=range;
+      for (const perch of this.perches) {
+        if (perch.type!==type || taken.has(perch)) continue;
+        const gap=perch.position.distanceTo(bird.perch.position);
+        if (gap>.24 && gap<distance) {
+          distance=gap;
+          bird.alternate=perch;
+        }
+      }
+      if (bird.alternate) taken.add(bird.alternate);
+    }
+    this.birds.forEach(bird=>{
+      if (this.dusk && this.behavior==='natural' && bird.spec.form==='peafowl') bird.perch=bird.alternate??bird.home;
+      if (this.behavior==='perch' || (this.behavior==='natural' && naturalPerching(bird,this.time))) {
+        this.landPosition(bird);
+        bird.loop.position.copy(bird.land);
+        bird.state='perched';
+        bird.heading=bird.perch.yaw;
+      } else {
+        bird.path.atTime(this.time,bird.loop.position);
+        bird.path.atTime(this.time+.016,lead);
+        tangent.subVectors(lead,bird.loop.position);
+        bird.heading=Math.atan2(tangent.x,tangent.z);
+      }
+    });
+    this.update(0);
+  }
+
+  landPosition(bird) {
+    bird.land.copy(bird.perch.position);
+    bird.land.y += bird.sitting.root.userData.groundClearance*(bird.perch.upsideDown?-1:1);
+  }
+
+  desired(bird) {
+    if (this.behavior==='perch') return true;
+    if (this.behavior==='flight') return false;
+    return (this.dusk && bird.spec.form==='peafowl') || naturalPerching(bird,this.time);
+  }
+
+  move(bird, seconds) {
+    const age=this.time-bird.since;
+    const wantsPerch=this.desired(bird);
+    if (bird.state==='perched' && this.behavior==='natural' && bird.spec.form==='peafowl') {
+      const destination=this.dusk?bird.alternate??bird.home:bird.home;
+      if (destination!==bird.perch) this.relocate(bird,destination);
+    }
+    if (bird.state==='flight' && wantsPerch && age>bird.delay) {
+      this.landPosition(bird);
+      bird.start.copy(bird.loop.position);
+      bird.state='landing';
+      bird.since=this.time;
+    }
+    if (bird.state==='perched' && !wantsPerch && age>bird.delay) {
+      bird.start.copy(bird.loop.position);
+      bird.state='takeoff';
+      bird.since=this.time;
+    }
+    if (bird.state==='perched' && this.behavior==='natural' && bird.excursion && age>bird.excursion.pause+bird.delay*1.5) {
+      if (bird.alternate) {
+        const origin=bird.perch;
+        this.relocate(bird,bird.alternate);
+        bird.alternate=origin;
+      } else {
+        bird.state='excursion';
+        bird.since=this.time;
+      }
+    }
+    const transition=this.time-bird.since;
+    previous.copy(bird.loop.position);
+    const resting=bird.state==='perched';
+    const incoming=bird.state==='landing';
+    const relocating=bird.state==='relocating';
+    const leaving=bird.state==='takeoff';
+    let landing=0;
+    bird.action.gait=null;
+    bird.action.feed=0;
+    bird.action.display=0;
+    bird.action.submerged=false;
+    bird.action.swimming=false;
+    bird.action.neck=0;
+    bird.action.yaw=bird.perch.yaw;
+    if (resting) {
+      bird.loop.position.copy(bird.land);
+      if (this.behavior==='natural') groundMotion(bird,this.time,bird.loop.position,bird.action);
+    } else if (bird.state==='excursion') {
+      const t=Math.min(transition/bird.excursion.duration,1);
+      if (bird.drying) cormorantSwim(bird,t,bird.loop.position,bird.action);
+      else {
+        excursionPosition(bird,t,bird.loop.position);
+        bird.action.submerged=bird.spec.excursion==='plunge' && bird.loop.position.y<-.075;
+      }
+      landing=Math.max(0,1-t/.16,(t-.80)*5);
+      if (t===1) {
+        bird.state='perched';
+        bird.since=this.time;
+      }
+    } else if (relocating) {
+      const t=Math.min(transition/(bird.spec.train?1.8:.83),1);
+      bird.loop.position.copy(bird.start).lerp(bird.land,ease(t));
+      bird.loop.position.y+=Math.sin(t*Math.PI)*(bird.spec.train?.87:.38);
+      landing=Math.max(0,1-t/.22,(t-.73)/.27);
+      if (t===1) {
+        bird.state='perched';
+        bird.since=this.time;
+      }
+    } else if (incoming) {
+      const t=Math.min(transition/2.15,1);
+      const offset=Math.max(.48,bird.flying.root.scale.x*.65);
+      target.set(bird.land.x-Math.sin(bird.perch.yaw)*offset,bird.land.y+.32,bird.land.z-Math.cos(bird.perch.yaw)*offset);
+      intermediate.copy(bird.start).lerp(target,ease(t));
+      intermediate.y+=Math.sin(t*Math.PI)*1.12;
+      bird.loop.position.copy(intermediate).lerp(bird.land,t**3);
+      landing=t**2;
+      if (t===1) {
+        bird.state='perched';
+        bird.since=this.time;
+      }
+    } else if (leaving) {
+      const t=Math.min(transition/2.45,1);
+      bird.path.atTime(this.time,target);
+      intermediate.copy(bird.start).addScaledVector(lift,Math.sin(t*Math.PI)*2.35);
+      bird.loop.position.copy(intermediate).lerp(target,ease(t));
+      landing=(1-t)**3;
+      if (t===1) {
+        bird.state='flight';
+        bird.since=this.time;
+      }
+    } else {
+      bird.path.atTime(this.time,bird.loop.position);
+    }
+
+    tangent.subVectors(bird.loop.position,previous);
+    let desiredYaw=bird.heading;
+    let desiredPitch=0;
+    if (tangent.lengthSq()>1e-8) {
+      desiredYaw=Math.atan2(tangent.x,tangent.z);
+      desiredPitch=-Math.atan2(tangent.y,Math.hypot(tangent.x,tangent.z))*.49;
+      desiredPitch=T.MathUtils.clamp(desiredPitch,-.42,.32);
+    }
+    if (incoming || relocating || resting) {
+      const blend=resting?1:landing;
+      desiredYaw+=Math.atan2(Math.sin(bird.action.yaw-desiredYaw),Math.cos(bird.action.yaw-desiredYaw))*blend;
+      desiredPitch*=1-blend;
+    }
+    const angle=Math.atan2(Math.sin(desiredYaw-bird.heading),Math.cos(desiredYaw-bird.heading));
+    const damping=1-Math.exp(-seconds*6);
+    bird.heading+=angle*damping;
+    bird.pitch=T.MathUtils.lerp(bird.pitch,desiredPitch,damping);
+    bird.bank=T.MathUtils.lerp(bird.bank,resting?0:T.MathUtils.clamp(angle*.63,-.55,.55)*(1-landing),damping);
+    const clingRoll=bird.perch.upsideDown?(bird.state==='perched'?Math.PI:landing*Math.PI):0;
+    bird.loop.rotation.set(bird.pitch,bird.heading,bird.bank+clingRoll,'YXZ');
+
+    const perched=bird.state==='perched';
+    const restingInWater=bird.action.swimming;
+    const drying=bird.drying && perched && this.behavior==='natural' && transition>1.15 && transition<4.9;
+    const visible=!bird.action.submerged;
+    const active=drying?bird.drying:perched||restingInWater?bird.sitting:bird.flying;
+    bird.flying.root.visible=active===bird.flying && visible;
+    bird.sitting.root.visible=active===bird.sitting && visible;
+    if (bird.drying) bird.drying.root.visible=active===bird.drying && visible;
+    const wings=wingPower(bird,this.time);
+    poseBird(active,this.time,bird.phase,Math.max(wings,landing*.69),landing,bird.action);
+    if (restingInWater) return 'swimming';
+    return perched?'perched':'flying';
+  }
+
+  relocate(bird,destination) {
+    bird.start.copy(bird.loop.position);
+    bird.perch=destination;
+    this.landPosition(bird);
+    bird.state='relocating';
+    bird.since=this.time;
+  }
+
+  update(dt) {
+    this.time+=dt;
+    const activity={perched:0,flying:0,swimming:0};
+    for(const bird of this.birds) activity[this.move(bird,dt)]++;
+    return activity;
+  }
+}
