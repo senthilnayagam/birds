@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createBill } from './bill.js';
 
 const forms = {
   // Body width, height and length, wing radius, bill length, tail length, leg height, flap rate
@@ -247,26 +248,29 @@ function createParts(s,flight) {
     skull.oval(side*headSize*.99,.019,.050,.010,.012,.011,'#13171b');
     skull.oval(side*headSize*1.08,.024,.053,.0035,.004,.004,'#f0e5cd');
   }
-  const billBase = V(0,-.020,headSize*.81);
-  const billTip = V(0,-.026,headSize*.81+bill);
-  const hook = ['parrot','raptor','flamingo'].includes(form);
-  const curved = ['ibis','sunbird','cormorant'].includes(form);
-  const billWidth = headSize*(form==='parrot'?.55:form==='swift'?.40:.33)*(s.billDepth??1);
-  if (s.openBill) {
-    const upper=V(0,.004,billBase.z+bill*.55);
-    const lower=V(0,-.068,billBase.z+bill*.57);
-    skull.rod(billBase,upper,billWidth*.83,beak);
-    skull.rod(upper,billTip,billWidth*.71,beak);
-    skull.rod(billBase,lower,billWidth*.62,beak);
-    skull.rod(lower,billTip,billWidth*.46,beak);
-  } else if (curved || hook) {
-    billTip.y-=form==='ibis'?.12:hook?.055:.032;
-    const tipColor=form==='flamingo'?'#352e38':beak;
-    taperedBill(skull,billBase,billTip,billWidth,hook?.026:.014,beak,{curve:hook?2.65:1.85,tipColor});
-  } else {
-    taperedBill(skull,billBase,billTip,billWidth,s.billArch??.008,beak);
+  const modeledBill=createBill(s,headSize);
+  if (!modeledBill) {
+    const billBase = V(0,-.020,headSize*.81);
+    const billTip = V(0,-.026,headSize*.81+bill);
+    const hook = ['parrot','raptor','flamingo'].includes(form);
+    const curved = ['ibis','sunbird','cormorant'].includes(form);
+    const billWidth = headSize*(form==='parrot'?.55:form==='swift'?.40:.33)*(s.billDepth??1);
+    if (s.openBill) {
+      const upper=V(0,.004,billBase.z+bill*.55);
+      const lower=V(0,-.068,billBase.z+bill*.57);
+      skull.rod(billBase,upper,billWidth*.83,beak);
+      skull.rod(upper,billTip,billWidth*.71,beak);
+      skull.rod(billBase,lower,billWidth*.62,beak);
+      skull.rod(lower,billTip,billWidth*.46,beak);
+    } else if (curved || hook) {
+      billTip.y-=form==='ibis'?.12:hook?.055:.032;
+      const tipColor=form==='flamingo'?'#352e38':beak;
+      taperedBill(skull,billBase,billTip,billWidth,hook?.026:.014,beak,{curve:hook?2.65:1.85,tipColor});
+    } else {
+      taperedBill(skull,billBase,billTip,billWidth,s.billArch??.008,beak);
+    }
+    if (s.cere) skull.oval(0,-.002,headSize*.96,.023,.017,.021,s.cere);
   }
-  if (s.cere) skull.oval(0,-.002,headSize*.96,.023,.017,.021,s.cere);
   if (s.crest) {
     for (let i=0; i<4; i++) {
       const x = (i-1.5)*.022;
@@ -346,7 +350,7 @@ function createParts(s,flight) {
     return parts.finish();
   }
 
-  return {w,h,l,leg,headY,headZ,neckBase,neck:longNeck?neck.finish():null,body:body.finish(),skull:skull.finish(),tail:tailParts.finish(),feet,train:train?.finish(),gloss:gloss?.finish(),
+  return {w,h,l,leg,headY,headZ,bill:modeledBill,neckBase,neck:longNeck?neck.finish():null,body:body.finish(),skull:skull.finish(),tail:tailParts.finish(),feet,train:train?.finish(),gloss:gloss?.finish(),
     wings:[makeWing(-1,false),makeWing(1,false)], folded:[makeWing(-1,true),makeWing(1,true)]};
 }
 
@@ -368,6 +372,7 @@ export function makeBird(spec, {flight=true, cinematicScale=1, spread=false}={})
   attach('Body', model.body);
   const neck=model.neck?attach('Neck',model.neck,...model.neckBase):null;
   const head = attach('Head',model.skull,0,model.headY-(neck?model.neckBase.y:0),model.headZ-(neck?model.neckBase.z:0),material,neck??root);
+  if (model.bill) attach('Bill',model.bill,0,0,0,material,head);
   const tail = attach('Tail',model.tail,0,.016,-model.l*.77);
   const train=model.train?attach('Train',model.train,0,.012,-model.l*.73):null;
   if (train) train.scale.x=.25;
