@@ -22,6 +22,12 @@ Open [http://localhost:5173](http://localhost:5173), or use the port Vite prints
 
 Link directly to a close-up with `?view=bird&species=rose-ringed-parakeet`. The Habitat view enlarges the birds for visibility. Flock movement, perch choice and model proportions are designed for visual composition.
 
+### Flight pace and leg posture
+
+Species cruise speeds are set in [`src/species.js`](src/species.js) in scene units per second. For example, the Yellow-billed Babbler cruises at 3.0, the Black Kite at 4.7, the Rock Pigeon at 8.0, and the Asian Palm Swift at 9.6. These values are tuned for scene composition. Approach and takeoff have separate timings.
+
+Most birds fold their legs into their belly feathers during flight. Long-legged birds such as flamingos, herons, and storks trail their legs behind. The wingbeat GLB exports use the cruise posture.
+
 ## Verify locally
 
 Run `npm test` for model and GLB checks, 48-bird landing and takeoff scenarios, and representative behavior tests.

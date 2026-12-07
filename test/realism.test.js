@@ -53,6 +53,10 @@ test('all 37 species have finite geometry and seamless export poses',async()=>{
     const head=json.nodes.find(node=>node.name==='Head');
     assert.ok(head.children.some(index=>json.nodes[index].name==='Bill'),spec.id);
     assert.ok(tracks.some(([name,path])=>name==='Head' && path==='rotation'));
+    if (flight) {
+      const shin=json.nodes.find(node=>node.name==='LeftShin');
+      assert.ok(shin.rotation && Math.abs(shin.rotation[0])>.1,spec.id);
+    }
     if (flight && bird.neck) assert.ok(tracks.some(([name])=>name==='Neck'));
     if (!flight && bird.train) assert.ok(tracks.some(([name,path])=>name==='Train' && path==='scale'));
   }
@@ -87,6 +91,68 @@ test('diagnostic bill shapes have the intended proportions and contact points',(
   const common=section(profile('common-kingfisher'),1.65);
   assert.ok(Math.max(...redThroat)-Math.min(...redThroat)>Math.max(...common)-Math.min(...common));
   material.dispose();
+});
+
+test('every species flies at its configured cruise speed across the mixed flock',()=>{
+  const flock=new Flock(perches);
+  flock.behavior='flight';
+  flock.rebuild(catalog,catalog.length);
+  const previous=flock.birds.map(bird=>bird.loop.position.clone());
+  const distances=flock.birds.map(()=>0);
+  advance(flock,8,birds=>birds.forEach((bird,i)=>{
+    distances[i]+=bird.loop.position.distanceTo(previous[i]);
+    previous[i].copy(bird.loop.position);
+  }));
+  const speeds=flock.birds.map((bird,i)=>{
+    const measured=distances[i]/8;
+    assert.ok(Math.abs(measured-bird.spec.cruiseSpeed)<.18,bird.spec.id+' measured '+measured);
+    return measured;
+  });
+  assert.ok(Math.max(...speeds)>2.8*Math.min(...speeds));
+});
+
+test('legs fold or trail in cruise and reach the perch at touchdown',()=>{
+  for (const spec of catalog) {
+    const bird=makeBird(spec);
+    const sitting=makeBird(spec,{flight:false});
+    bird.root.updateMatrixWorld(true);
+    sitting.root.updateMatrixWorld(true);
+    const body=new T.Box3().setFromObject(bird.root.getObjectByName('Body'),true);
+    const cruise=new T.Box3().setFromObject(bird.legs,true);
+    const standing=new T.Box3().setFromObject(sitting.legs,true);
+    assert.ok(cruise.min.y>standing.min.y,spec.id);
+    if (bird.trailingLegs) {
+      for (const {foot} of bird.limbs) {
+        const toe=foot.getWorldPosition(new T.Vector3());
+        const hip=bird.legs.getWorldPosition(new T.Vector3());
+        assert.ok(hip.z-toe.z>bird.root.scale.x*.19,spec.id);
+        assert.ok(Math.abs(toe.y-hip.y)<bird.root.scale.x*.04,spec.id);
+      }
+    } else {
+      assert.ok(cruise.min.y>body.min.y,spec.id);
+      assert.ok(cruise.min.z>body.min.z && cruise.max.z<body.max.z,spec.id);
+    }
+    poseBird(bird,0,0,1,1);
+    bird.root.updateMatrixWorld(true);
+    const touchdown=new T.Box3().setFromObject(bird.legs,true);
+    assert.ok(touchdown.min.distanceTo(standing.min)<1e-8,spec.id);
+  }
+
+  const flock=simulate('rock-pigeon');
+  flock.behavior='perch';
+  advance(flock,6);
+  flock.behavior='flight';
+  const takeoff=[];
+  advance(flock,5,([bird])=>{
+    if (bird.state==='takeoff') takeoff.push(bird.flying.legs.rotation.x);
+  });
+  assert.ok(takeoff[0]<.01 && takeoff.at(-1)>1);
+  flock.behavior='perch';
+  const landing=[];
+  advance(flock,5,([bird])=>{
+    if (bird.state==='landing') landing.push(bird.flying.legs.rotation.x);
+  });
+  assert.ok(landing[0]>1 && landing.at(-1)<.01);
 });
 
 test('full flocks have unique perches and respond to takeoff and land commands',()=>{
