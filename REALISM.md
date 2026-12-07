@@ -43,3 +43,18 @@ The models use stylized geometry. The visual review used both GLB poses rendered
 | Asian Openbill | 8 | 7 | 7 | 5.7 | **7.3** |
 | Red-wattled Lapwing | 8 | 8 | 7 | 6.3 | **7.7** |
 | Greater Flamingo | 8 | 8 | 8 | 5.0 | **8.0** |
+
+## Bill review
+
+These are bill-only silhouette and marking scores. The catalog scores above remain the record of the earlier full-bird review. The bill pass was checked against real-bird references and reviewed at matched scale in Blender.
+
+| Bird | Before | After | Main change |
+|---|---:|---:|---|
+| Greater Flamingo | 4 | 8 | Deep filter-feeding bill, sharp bend, and dark outer section |
+| Asian Openbill | 5 | 8 | Fuller jaws shaping a central gap that closes toward the tip |
+| Rose-ringed Parakeet | 6 | 8 | Rounded red upper hook and a smaller lower jaw |
+| Black Kite | 5 | 8 | Deeper base, compact hook, and yellow cere |
+| Brahminy Kite | 5 | 8 | Pale, fuller hooked profile |
+| Shikra | 5 | 8 | Compact dark upper hook and distinct cere |
+| House Sparrow | 5 | 8 | Short, deep cone suited to seed cracking |
+| Little Cormorant | 5 | 8 | Straighter shaft with a hook confined to the tip |

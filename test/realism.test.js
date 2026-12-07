@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as T from 'three';
 import { makeBird, poseBird, wingbeatDuration } from '../src/bird.js';
+import { createBill } from '../src/bill.js';
 import { exportBird } from '../src/export-bird.js';
 import { Flock } from '../src/flock.js';
 import { species } from '../src/species.js';
@@ -49,10 +50,43 @@ test('all 37 species have finite geometry and seamless export poses',async()=>{
     const json=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
     const tracks=json.animations[0].channels.map(c=>[json.nodes[c.target.node].name,c.target.path]);
     assert.ok(json.nodes.some(node=>node.extras?.scientificName===spec.scientific));
+    const head=json.nodes.find(node=>node.name==='Head');
+    assert.ok(head.children.some(index=>json.nodes[index].name==='Bill'),spec.id);
     assert.ok(tracks.some(([name,path])=>name==='Head' && path==='rotation'));
     if (flight && bird.neck) assert.ok(tracks.some(([name])=>name==='Neck'));
     if (!flight && bird.train) assert.ok(tracks.some(([name,path])=>name==='Train' && path==='scale'));
   }
+});
+
+test('diagnostic bill shapes have the intended proportions and contact points',()=>{
+  const material=new T.MeshBasicMaterial({side:T.DoubleSide});
+  function profile(id) {
+    return new T.Mesh(createBill(species[id],1),material);
+  }
+  function section(mesh,z) {
+    const ray=new T.Raycaster(new T.Vector3(0,2,z),new T.Vector3(0,-1,0));
+    return ray.intersectObject(mesh).map(hit=>hit.point.y);
+  }
+  const openbill=profile('asian-openbill');
+  const gap=new T.Raycaster(new T.Vector3(2,-.14,1.87),new T.Vector3(-1,0,0));
+  assert.equal(gap.intersectObject(openbill).length,0);
+  assert.ok(section(openbill,1.87).length>=4);
+  assert.ok(section(openbill,3.21).length>=2);
+
+  const flamingo=profile('greater-flamingo');
+  const middle=section(flamingo,1.49);
+  const bend=section(flamingo,2.05);
+  assert.ok(Math.max(...middle)-Math.min(...middle)>.70);
+  assert.ok(Math.max(...middle)-Math.max(...bend)>.70);
+
+  const sparrow=section(profile('house-sparrow'),1.12);
+  const wagtail=section(profile('white-wagtail'),1.12);
+  assert.ok(Math.max(...sparrow)-Math.min(...sparrow)>2*(Math.max(...wagtail)-Math.min(...wagtail)));
+
+  const redThroat=section(profile('white-throated-kingfisher'),1.65);
+  const common=section(profile('common-kingfisher'),1.65);
+  assert.ok(Math.max(...redThroat)-Math.min(...redThroat)>Math.max(...common)-Math.min(...common));
+  material.dispose();
 });
 
 test('full flocks have unique perches and respond to takeoff and land commands',()=>{

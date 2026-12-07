@@ -75,7 +75,7 @@ function pointed(length,depth,width,drop=0) {
 const billProfiles = {
   'house-crow': {upper:crow},
   'common-myna': {upper:pointed(1.43,.59,.29,.08)},
-  'rock-pigeon': {upper:pointed(.91,.36,.22,.125), cere:'#ddd8cd'},
+  'rock-pigeon': {upper:pointed(.91,.36,.22,.125), cere:'#ddd8cd', cereShape:[[.14,.28,.02,.19],[.32,.26,.01,.17],[.46,.13,.045,.09]]},
   'house-sparrow': {upper:seedCone,length:.84},
   'spotted-dove': {upper:pointed(.91,.31,.19,.09)},
   'laughing-dove': {upper:pointed(.85,.28,.17,.11)},
@@ -169,7 +169,13 @@ export function createBill(spec, headRadius) {
   const pieces=[mandible(profile.upper,headRadius,profile,color,profile.tip,profile.tipAt)];
   if (profile.lower) pieces.push(mandible(profile.lower,headRadius,profile,profile.lowerColor??color));
   if (profile.cere) {
-    const cere=profile.upper.slice(0,2).map(([z,top,bottom,width],i)=>[z*(i===1?1.15:1),top+.045,bottom-.02,width*1.10]);
+    const [[z0,top0,bottom0,width0],[z1,top1,bottom1,width1]]=profile.upper;
+    const cere=profile.cereShape??[
+      [z0,top0+.04,bottom0-.018,width0*1.08],
+      [z1*.86,top1+.035,bottom1-.012,width1*1.07],
+      [z1*1.12,top1+.022,bottom1+.10,width1*.87],
+      [z1*1.23,top1-.02,bottom1+.20,width1*.52]
+    ];
     pieces.push(mandible(cere,headRadius,profile,profile.cere));
   }
   return mergeGeometries(pieces);
