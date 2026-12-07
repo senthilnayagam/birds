@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { species, habitats } from './species.js';
+import { species, habitats, continents, filterSpecies, worldwideFlock } from './species.js';
 import { makeBird, poseBird } from './bird.js';
 import { makeWorld } from './world.js';
 import { Flock } from './flock.js';
@@ -13,9 +13,9 @@ const requestedSpecies=params.get('species');
 let selected=Object.hasOwn(species,requestedSpecies)?species[requestedSpecies]:species['rose-ringed-parakeet'];
 let view=params.get('view')==='bird'?'bird':'habitat';
 let filter='All';
-const entries=Object.values(species);
-const mixed=['house-crow','rose-ringed-parakeet','common-myna','rock-pigeon','spotted-dove','black-drongo',
+const priorityAsia=['house-crow','rose-ringed-parakeet','common-myna','rock-pigeon','spotted-dove','black-drongo',
   'red-vented-bulbul','white-throated-kingfisher','little-egret','black-kite','house-sparrow','yellow-billed-babbler'];
+const asiaRoster=[...new Set([...priorityAsia.map(id=>species[id]),...filterSpecies({continent:'Asia'})])];
 const viewport=byId('viewport');
 const scene=new T.Scene();
 const inspectScene=new T.Scene();
@@ -139,8 +139,10 @@ function updateStats({flying,perched,swimming}) {
 function rebuildFlock() {
   const count=Number(byId('bird-count').value);
   byId('count-value').value=count;
-  const ids=byId('composition').value==='single'?[selected.id]:[selected.id,...mixed.filter(id=>id!==selected.id)];
-  flock.rebuild(ids.map(id=>species[id]),count);
+  const mode=byId('composition').value;
+  const regional=selected.continent==='Asia'?asiaRoster:filterSpecies({continent:selected.continent});
+  const others=mode==='world'?worldwideFlock(selected):mode==='mixed'?regional:[];
+  flock.rebuild([selected,...others.filter(bird=>bird!==selected)],count);
   updateStats(flock.update(0));
   if (view==='habitat') birdAudio.refresh();
 }
@@ -160,9 +162,7 @@ function draw(ms) {
 }
 
 function listSpecies() {
-  const search=byId('species-search').value.trim().toLowerCase();
-  const matches=entries.filter(item=>(filter==='All'||item.habitat===filter) &&
-    (item.name+' '+item.scientific).toLowerCase().includes(search));
+  const matches=filterSpecies({continent:byId('continent').value,habitat:filter==='All'?'':filter,search:byId('species-search').value});
   byId('catalog-count').textContent=matches.length+(matches.length===1?' bird':' birds');
   const list=byId('species-list');
   const focused=document.activeElement?.dataset?.species;
@@ -206,7 +206,7 @@ function listSpecies() {
 }
 
 function updateSelected() {
-  byId('habitat-label').textContent=selected.habitat;
+  byId('habitat-label').textContent=selected.continent+' · '+selected.habitat;
   byId('name').textContent=selected.name;
   byId('scientific').textContent=selected.scientific;
   byId('field-mark').textContent=selected.detail;
@@ -256,6 +256,10 @@ for (const habitat of ['All',...habitats]) {
   byId('filters').append(button);
 }
 
+for (const continent of continents) {
+  byId('continent').add(new Option(continent,continent));
+}
+byId('continent').addEventListener('change',listSpecies);
 byId('species-search').addEventListener('input',listSpecies);
 byId('composition').addEventListener('change',rebuildFlock);
 byId('bird-count').addEventListener('input',rebuildFlock);

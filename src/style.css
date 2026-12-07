@@ -89,3 +89,6 @@ body[data-view=bird] .subtitle {visibility:hidden}
 @media(max-width:400px) {.stage-header {top:56px}.gesture {font-size:.65rem}}
 
 @media(max-width:465px) {.activity {gap:8px}.stage-bottom {flex-wrap:wrap}}
+
+.continent-setting {margin-top:7px}
+.continent-setting select {width:auto;min-width:9.2rem}

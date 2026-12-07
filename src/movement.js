@@ -55,6 +55,8 @@ function wadingMotion(bird,time,position,action) {
 }
 
 function flightEnvelope(spec) {
+  if (spec.flightStyle==='ocean') return {range:.99,height:1.3,spread:.38,wave:.50,x:-7,z:-11};
+  if (spec.flightStyle==='hover') return {range:.41,height:1.7,spread:.21,wave:.40};
   if (spec.flightStyle==='flamingo') return {range:1.13,height:3.50,spread:.45,wave:.29,x:-6,z:-8};
   if (spec.flightStyle==='water-dart') return {range:.83,height:.52,spread:.17,wave:.25,x:-8,z:-12};
   if (spec.flightStyle==='swift') return {range:.98,height:5.6,spread:.66,wave:1.10};
@@ -84,7 +86,7 @@ export class FlightPath extends Curve {
     this.height=height+bird.altitude*spread;
     this.wave=wave;
     this.dart=bird.spec.flightStyle==='swallow'||bird.spec.flightStyle==='swift';
-    this.start=bird.spec.form==='raptor'?.15:0;
+    this.start=['raptor','condor'].includes(bird.spec.form)?.15:0;
     this.speed=bird.spec.cruiseSpeed;
     this.length=this.getLength();
   }
@@ -117,6 +119,7 @@ const excursions={
   shrub:{duration:1.9,reach:.48,height:.46,width:.36,pause:3},
   canopy:{duration:2.9,reach:1.25,height:.56,width:.70,pause:8},
   sally:{duration:2.2,reach:1.75,height:.96,width:.84,pause:4},
+  hover:{duration:2.1,reach:.69,height:.31,width:.13,pause:2.2},
   flower:{duration:1.7,reach:.22,height:.13,width:.22,pause:2.1},
   cover:{duration:1.85,reach:1.3,height:.38,width:.54,pause:11},
   pounce:{duration:2.4,reach:1.32,height:-.72,width:.58,pause:5},
@@ -133,7 +136,7 @@ export function excursionFor(spec) {
 
 export function excursionPosition(bird,t,out) {
   const {reach,height,width}=bird.excursion;
-  const outbound=Math.sin(Math.PI*t)**2;
+  const outbound=bird.spec.excursion==='hover'?MathUtils.smoothstep(t,0,.24)*MathUtils.smoothstep(1-t,0,.24):Math.sin(Math.PI*t)**2;
   const sideways=Math.sin(t*tau)*Math.sin(Math.PI*t)*width;
   const yaw=bird.perch.yaw;
   const plunge=bird.spec.excursion==='plunge';
@@ -170,6 +173,7 @@ export function cormorantSwim(bird,t,out,action) {
 export function wingPower(bird,time) {
   const phase=time+bird.phase;
   if (bird.spec.flightStyle==='hawk') return phase%1.35<.76?.93:.065;
+  if (bird.spec.form==='condor') return Math.sin(phase*1.05)>.89?.38:.045;
   if (bird.spec.form==='raptor') return Math.sin(phase*1.8)>.77?.61:.07;
   if (bird.spec.flightStyle==='swift' || bird.spec.flightStyle==='swallow') return Math.sin(phase*2.1)>.40?.86:.22;
   return .81+Math.sin(phase*2.5)*.17;

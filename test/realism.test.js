@@ -5,7 +5,7 @@ import { makeBird, poseBird, wingbeatDuration } from '../src/bird.js';
 import { createBill } from '../src/bill.js';
 import { exportBird } from '../src/export-bird.js';
 import { Flock } from '../src/flock.js';
-import { species } from '../src/species.js';
+import { continents, filterSpecies, species, worldwideFlock } from '../src/species.js';
 import { makeWorld } from '../src/world.js';
 
 const {perches}=makeWorld(new T.Scene());
@@ -32,8 +32,8 @@ function simulate(id,count=1) {
   return flock;
 }
 
-test('all 37 species have finite geometry and seamless export poses',async()=>{
-  assert.equal(catalog.length,37);
+test('all catalog species have finite geometry and seamless export poses',async()=>{
+  assert.equal(catalog.length,61);
   for (const spec of catalog) for (const flight of [false,true]) {
     const bird=makeBird(spec,{flight});
     const bounds=new T.Box3().setFromObject(bird.root);
@@ -49,7 +49,7 @@ test('all 37 species have finite geometry and seamless export poses',async()=>{
     assert.equal(glb.readUInt32LE(8),glb.length);
     const json=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
     const tracks=json.animations[0].channels.map(c=>[json.nodes[c.target.node].name,c.target.path]);
-    assert.ok(json.nodes.some(node=>node.extras?.scientificName===spec.scientific));
+    assert.ok(json.nodes.some(node=>node.extras?.scientificName===spec.scientific && node.extras?.continent===spec.continent));
     const head=json.nodes.find(node=>node.name==='Head');
     assert.ok(head.children.some(index=>json.nodes[index].name==='Bill'),spec.id);
     assert.ok(tracks.some(([name,path])=>name==='Head' && path==='rotation'));
@@ -93,21 +93,40 @@ test('diagnostic bill shapes have the intended proportions and contact points',(
   material.dispose();
 });
 
-test('every species flies at its configured cruise speed across the mixed flock',()=>{
-  const flock=new Flock(perches);
-  flock.behavior='flight';
-  flock.rebuild(catalog,catalog.length);
-  const previous=flock.birds.map(bird=>bird.loop.position.clone());
-  const distances=flock.birds.map(()=>0);
-  advance(flock,8,birds=>birds.forEach((bird,i)=>{
-    distances[i]+=bird.loop.position.distanceTo(previous[i]);
-    previous[i].copy(bird.loop.position);
-  }));
-  const speeds=flock.birds.map((bird,i)=>{
-    const measured=distances[i]/8;
-    assert.ok(Math.abs(measured-bird.spec.cruiseSpeed)<.18,bird.spec.id+' measured '+measured);
-    return measured;
-  });
+test('the catalog filters by continent, habitat, and name, and the worldwide flock spans every continent',()=>{
+  assert.deepEqual(continents,['Asia','Africa','Europe','North America','South America','Oceania','Antarctica']);
+  assert.equal(filterSpecies({continent:'Asia'}).length,37);
+  for (const continent of continents.slice(1)) assert.equal(filterSpecies({continent}).length,4);
+  assert.deepEqual(filterSpecies({continent:'Oceania',search:'  DACelo '}).map(bird=>bird.id),['laughing-kookaburra']);
+  assert.equal(filterSpecies({continent:'Antarctica',habitat:'Woodland'}).length,0);
+  assert.equal(filterSpecies({continent:'Antarctica',habitat:'Water'}).length,4);
+  const roster=worldwideFlock();
+  assert.equal(new Set(roster).size,catalog.length);
+  assert.deepEqual(roster.slice(0,7).map(bird=>bird.continent),continents);
+  const selectedRoster=worldwideFlock(species['cape-petrel']);
+  assert.equal(selectedRoster[0].id,'cape-petrel');
+  assert.equal(new Set(selectedRoster.slice(0,7).map(bird=>bird.continent)).size,7);
+});
+
+test('every species flies at its configured cruise speed across mixed flocks',()=>{
+  const speeds=[];
+  for (let start=0;start<catalog.length;start+=48) {
+    const flock=new Flock(perches);
+    flock.behavior='flight';
+    const group=worldwideFlock().slice(start,start+48);
+    flock.rebuild(group,group.length);
+    const previous=flock.birds.map(bird=>bird.loop.position.clone());
+    const distances=flock.birds.map(()=>0);
+    advance(flock,8,birds=>birds.forEach((bird,i)=>{
+      distances[i]+=bird.loop.position.distanceTo(previous[i]);
+      previous[i].copy(bird.loop.position);
+    }));
+    flock.birds.forEach((bird,i)=>{
+      const measured=distances[i]/8;
+      assert.ok(Math.abs(measured-bird.spec.cruiseSpeed)<.18,bird.spec.id+' measured '+measured);
+      speeds.push(measured);
+    });
+  }
   assert.ok(Math.max(...speeds)>2.8*Math.min(...speeds));
 });
 
@@ -156,7 +175,7 @@ test('legs fold or trail in cruise and reach the perch at touchdown',()=>{
 });
 
 test('full flocks have unique perches and respond to takeoff and land commands',()=>{
-  for (const group of [catalog,...catalog.map(spec=>[spec])]) {
+  for (const group of [worldwideFlock(),...catalog.map(spec=>[spec])]) {
     const flock=new Flock(perches);
     flock.rebuild(group,48);
     assert.equal(new Set(flock.birds.map(b=>b.perch)).size,48,group[0].id);

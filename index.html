@@ -12,7 +12,7 @@
     <section class="stage" aria-label="Interactive 3D bird scene">
       <div id="viewport"></div>
       <header class="stage-header">
-        <p class="eyebrow">TAMIL NADU FIELD ATLAS</p>
+        <p class="eyebrow">WORLD BIRD FIELD ATLAS</p>
         <h1>Birds</h1>
         <p class="subtitle">A living study of flight</p>
       </header>
@@ -46,7 +46,7 @@
           <p id="export-status" role="status"></p>
         </section>
         <div class="scene-controls" id="habitat-controls">
-          <label class="setting" for="composition">Flock <select id="composition"><option value="mixed">Mixed species</option><option value="single">Selected species</option></select></label>
+          <label class="setting" for="composition">Flock <select id="composition"><option value="mixed">Selected region</option><option value="world">Worldwide mix</option><option value="single">Selected species</option></select></label>
           <label class="setting" for="behavior">Behavior <select id="behavior"><option value="natural">Natural</option><option value="flight">Take flight</option><option value="perch">Land &amp; perch</option></select></label>
           <label class="setting range-setting" for="bird-count">Bird count <input id="bird-count" type="range" min="1" max="48" value="18"><output id="count-value" for="bird-count">18</output></label>
         </div>
@@ -58,6 +58,7 @@
       <section class="catalog" aria-labelledby="catalog-heading">
         <div class="catalog-title"><h2 id="catalog-heading">Species</h2><span id="catalog-count"></span></div>
         <input id="species-search" type="search" autocomplete="off" aria-label="Search species" placeholder="Search birds">
+        <label class="setting continent-setting" for="continent">Continent <select id="continent"><option value="">All continents</option></select></label>
         <div class="filters" id="filters" aria-label="Filter by habitat"></div>
         <div id="species-list" class="species-list" aria-label="Species catalog"></div>
       </section>

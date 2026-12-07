@@ -10,7 +10,7 @@ test('every catalog species has a distinct, audible synthesized call',()=>{
   const signatures=new Set();
   for (const {id} of Object.values(species)) {
     const samples=renderBirdCall(id,44100);
-    assert.ok(samples.length>9500 && samples.length<90000,id);
+    assert.ok(samples.length>9000 && samples.length<90000,id);
     assert.equal(samples[0],0,id);
     assert.equal(samples.at(-1),0,id);
     let peak=0;

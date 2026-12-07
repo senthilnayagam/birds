@@ -1,4 +1,6 @@
-const definitions = [
+import { worldSpecies } from './world-species.js';
+
+const asianSpecies = [
   // ID, common name, scientific name, habitat, morphology, length (cm), field mark, plumage, special markings
   ['house-crow', 'House Crow', 'Corvus splendens', 'Urban', 'crow', 42, 'Charcoal plumage with a smoky grey neck and breast.', ['#414448','#222426','#6a6e70','#25292c','#27272a','#29292b'], { cruiseSpeed:5.4, bulk:.84, neck:'#62676b', ground:'walk', air:.42, preferred:['tree','ground','wall'] }],
   ['common-myna', 'Common Myna', 'Acridotheres tristis', 'Urban', 'myna', 24, 'Black hood, yellow eye patch and a white flash in flight.', ['#77503a','#24262a','#9c7253','#303132','#e2ac30','#d9a12c'], { cruiseSpeed:4.5, eyePatch:'#efbf3f', flightPatch:'#f6ebd9', ground:'walk', air:.30, preferred:['ground','wall','tree'] }],
@@ -39,7 +41,30 @@ const definitions = [
   ['greater-flamingo', 'Greater Flamingo', 'Phoenicopterus roseus', 'Water', 'flamingo', 120, 'Very long pink legs, a kinked bill and scarlet wing coverts.', ['#e5c1b8','#efccc2','#f4d8d0','#d8838a','#ce9b9f','#c38485'], { cruiseSpeed:6.9, tips:'#403a42', ground:'filter', preferred:['wade'], flightStyle:'flamingo', formation:.45, air:.32 }]
 ];
 
-export const species = Object.fromEntries(definitions.map(([id, name, scientific, habitat, form, length, detail, colors, marks]) => [
-  id, { id, name, scientific, habitat, form, length, detail, colors, preferred:['tree','wall','ground'], air:0.5, ...marks }
-]));
+const regionalSpecies={Asia:asianSpecies,...worldSpecies};
+export const continents=Object.keys(regionalSpecies);
+
+export const species = Object.fromEntries(Object.entries(regionalSpecies).flatMap(([continent,definitions]) =>
+  definitions.map(([id,name,scientific,habitat,form,length,detail,colors,marks]) => [
+    id,{id,name,scientific,continent,habitat,form,length,detail,colors,
+      preferred:['tree','wall','ground'],air:.5,...marks}
+  ])));
 export const habitats = ['Urban', 'Woodland', 'Sky', 'Water'];
+
+export function filterSpecies({continent,habitat,search=''}) {
+  const query=search.trim().toLowerCase();
+  return Object.values(species).filter(bird=>(!continent || bird.continent===continent)
+    && (!habitat || bird.habitat===habitat)
+    && (!query || (bird.name+' '+bird.scientific).toLowerCase().includes(query)));
+}
+
+export function worldwideFlock(selected) {
+  const order=selected?[selected.continent,...continents.filter(continent=>continent!==selected.continent)]:continents;
+  const groups=order.map(continent=>filterSpecies({continent}));
+  if (selected) groups[0]=[selected,...groups[0].filter(bird=>bird.id!==selected.id)];
+  const roster=[];
+  for (let index=0;groups.some(group=>index<group.length);index++) {
+    for (const group of groups) if (group[index]) roster.push(group[index]);
+  }
+  return roster;
+}

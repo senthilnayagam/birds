@@ -72,6 +72,15 @@ function pointed(length,depth,width,drop=0) {
   ];
 }
 
+const toucan = [
+  [0,.66,-.47,.37],[.52,.94,-.54,.45],[1.14,.94,-.52,.44],
+  [1.88,.80,-.49,.38],[2.61,.61,-.45,.28],[3.12,.29,-.36,.18],
+  [3.38,-.07,-.26,.065],[3.45,-.17,-.21,.016]
+];
+const puffin = [
+  [0,.36,-.57,.23],[.38,.46,-.65,.25],[.63,.43,-.63,.21],
+  [.91,.34,-.52,.18],[1.24,.17,-.43,.13],[1.52,-.13,-.33,.06],[1.58,-.235,-.29,.016]
+];
 const billProfiles = {
   'house-crow': {upper:crow},
   'common-myna': {upper:pointed(1.43,.59,.29,.08)},
@@ -109,12 +118,36 @@ const billProfiles = {
   'black-headed-ibis': {upper:filterIbis},
   'asian-openbill': {upper:openbillUpper, lower:openbillLower},
   'red-wattled-lapwing': {upper:pointed(1.31,.38,.19,.045), tip:'#332b2d', tipAt:3},
-  'greater-flamingo': {upper:flamingo, tip:'#30292f', tipAt:4}
+  'greater-flamingo': {upper:flamingo, tip:'#30292f', tipAt:4},
+  'african-fish-eagle': {upper:raptorUpper,lower:raptorLower,cere:'#deb640',length:1.22,width:1.13},
+  'lilac-breasted-roller': {upper:pointed(1.43,.54,.29,.19)},
+  'southern-carmine-bee-eater': {upper:pointed(1.93,.34,.20,.45)},
+  'grey-crowned-crane': {upper:pointed(1.47,.48,.25,.11)},
+  'european-robin': {upper:pointed(.83,.29,.17,.04)},
+  'eurasian-magpie': {upper:crow,length:.78,width:.86},
+  'atlantic-puffin': {upper:puffin,bands:[[0,'#536779'],[2,'#e0ba82'],[3,'#dc6845']]},
+  'european-goldfinch': {upper:seedCone,length:.79,depth:.71,width:.69},
+  'bald-eagle': {upper:raptorUpper,lower:raptorLower,length:1.27,depth:1.20,width:1.21},
+  'northern-cardinal': {upper:seedCone,length:.94,depth:1.29,width:1.15},
+  'blue-jay': {upper:crow,length:.70,depth:.86,width:.83},
+  'ruby-throated-hummingbird': {upper:pointed(2.08,.145,.106,.10)},
+  'scarlet-macaw': {upper:parakeetUpper,lower:parakeetLower,lowerColor:'#373239',length:1.12,depth:1.25,width:1.14},
+  'toco-toucan': {upper:toucan,tip:'#322b30',tipAt:5},
+  'andean-condor': {upper:raptorUpper,lower:raptorLower,length:1.27,depth:1.21,width:1.22,tip:'#c8b799',tipAt:3},
+  'great-kiskadee': {upper:pointed(1.25,.43,.22,.065)},
+  'laughing-kookaburra': {upper:pointed(2.10,.74,.34,.05),lowerColor:'#a28b6b'},
+  'rainbow-lorikeet': {upper:parakeetUpper,lower:parakeetLower,length:.89,depth:.87},
+  'superb-fairywren': {upper:pointed(.77,.25,.145,.063)},
+  'sulphur-crested-cockatoo': {upper:parakeetUpper,lower:parakeetLower,depth:1.14,width:1.11},
+  'snow-petrel': {upper:hookedTip,length:.54,depth:1.13},
+  'cape-petrel': {upper:hookedTip,length:.63,depth:1.12,width:1.12},
+  'south-polar-skua': {upper:hookedTip,length:.90,depth:1.73,width:1.48},
+  'antarctic-tern': {upper:pointed(1.80,.35,.19,.025)}
 };
 
 const sides=16;
 
-function mandible(sections, headRadius, {length=1, width=1, depth=1}, color, tip, tipAt) {
+function mandible(sections, headRadius, {length=1, width=1, depth=1}, color, tip, tipAt, bands, lowerColor) {
   const positions=[];
   const indices=[];
   for(const [forward,top,bottom,halfWidth] of sections) {
@@ -152,11 +185,16 @@ function mandible(sections, headRadius, {length=1, width=1, depth=1}, color, tip
   const geometry=indexed.toNonIndexed();
   const baseColor=new Color(color);
   const tipColor=new Color(tip??color);
+  const stripeColors=bands?.map(([first,tint])=>[first,new Color(tint)]);
+  const lowerTint=lowerColor?new Color(lowerColor):null;
   const colors=[];
   for(let i=0;i<indices.length;i++) {
     const row=Math.floor(i/(sides*6));
     const dark=tipAt!==undefined && (i<sideCount?row>=tipAt:i>=sideCount+sides*3);
-    colors.push(...(dark?tipColor:baseColor));
+    const band=stripeColors?.findLast(([first])=>Math.min(row,sections.length-2)>=first);
+    const chosen=band?.[1]??(dark?tipColor:baseColor);
+    const underside=lowerTint && Math.sin((indices[i]%sides)*Math.PI*2/sides)<-.12;
+    colors.push(...(underside?lowerTint:chosen));
   }
   geometry.setAttribute('color',new Float32BufferAttribute(colors,3));
   return geometry;
@@ -166,7 +204,7 @@ export function createBill(spec, headRadius) {
   const profile=billProfiles[spec.id];
   if (!profile) throw new Error('Missing bill profile for '+spec.id);
   const color=spec.colors[4];
-  const pieces=[mandible(profile.upper,headRadius,profile,color,profile.tip,profile.tipAt)];
+  const pieces=[mandible(profile.upper,headRadius,profile,color,profile.tip,profile.tipAt,profile.bands,profile.lower?null:profile.lowerColor)];
   if (profile.lower) pieces.push(mandible(profile.lower,headRadius,profile,profile.lowerColor??color));
   if (profile.cere) {
     const [[z0,top0,bottom0,width0],[z1,top1,bottom1,width1]]=profile.upper;

@@ -1,6 +1,6 @@
 # Birds
 
-A local Three.js project for procedural birds, inspired by the [Forest generator](https://github.com/senthilnayagam/forest). The first catalog covers 37 familiar Tamil Nadu birds, including city birds, woodland birds, birds often seen in open sky, and wetland species. The models use stylized geometry with species-specific silhouettes, plumage and markings. See the [realism scorecard](REALISM.md) for per-species scores.
+A local Three.js project for procedural birds, inspired by the [Forest generator](https://github.com/senthilnayagam/forest). The catalog covers 61 birds across seven continents, starting with 37 familiar Tamil Nadu birds. The continent label is the bird’s featured region in the catalog. The models use stylized geometry with species-specific silhouettes, plumage and markings. See the [realism scorecard](REALISM.md) for ratings from the original Tamil Nadu catalog review.
 
 ## Run locally
 
@@ -16,12 +16,12 @@ Open [http://localhost:5173](http://localhost:5173), or use the port Vite prints
 ## Use the scene
 
 - **Habitat** follows a mixed or single-species flock of 1–48 birds. In Natural mode, ground birds walk or hop, aerial birds use species-specific flight paths, and wetland birds can hunt, wade or swim. Peafowl may display on the ground and fly to a branch at dusk. To direct the flock, choose Take flight or Land & perch.
-- **Inspect bird** opens a close-up with perched and flying poses. Use the search and habitat filters to find species by name.
+- **Inspect bird** opens a close-up with perched and flying poses. Use search, continent, and habitat filters to find species. **Selected region** uses the inspected bird’s featured continent for the mixed flock. **Worldwide mix** interleaves species from all seven continents.
 - **Export GLB** saves one bird at approximate real-world size with a looping wingbeat or perched idle animation. Export uses the inspector pose. From Habitat, export uses the flight pose. Import the GLB into Blender or another compatible 3D tool for shot layout.
-- **Sound off / Sound on** toggles the synthesized calls for all 37 species. Habitat plays occasional calls from the flock, with stereo position and distance based on the camera. Inspect bird plays the selected bird. Sound starts off and needs no downloads.
+- **Sound off / Sound on** toggles the synthesized calls for all 61 species. Habitat plays occasional calls from the flock, with stereo position and distance based on the camera. Inspect bird plays the selected bird. Sound starts off and needs no downloads.
 - Drag to orbit. Scroll or pinch to zoom. Use the light control to switch between dawn, daylight and dusk.
 
-Link directly to a close-up with `?view=bird&species=rose-ringed-parakeet`. The Habitat view enlarges the birds for visibility. Flock movement, perch choice and model proportions are designed for visual composition.
+Link directly to a close-up with `?view=bird&species=rose-ringed-parakeet`. The Habitat view enlarges the birds for visibility. Flock movement, perch choice and model proportions are designed for visual composition. All continents use the shared habitat scene.
 
 ### Flight pace and leg posture
 
