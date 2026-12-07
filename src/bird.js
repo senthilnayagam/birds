@@ -146,6 +146,7 @@ function createParts(s) {
   for (const side of [-1,1]) {
     if (s.cheek) skull.oval(side*headSize*.72,-.023,.019,headSize*.25,headSize*.44,headSize*.69,s.cheek);
     if (s.eyePatch) skull.oval(side*headSize*.85,.015,.033,headSize*.22,headSize*.32,headSize*.60,s.eyePatch);
+    if (s.wattle) skull.oval(side*headSize*.74,.004,.065,.023,.015,.031,s.wattle);
     if (s.faceSpot) skull.oval(side*headSize*.97,.004,-.026,.010,.014,.015,s.faceSpot);
     skull.oval(side*headSize*.89,.018,.046,.014,.017,.016,s.iris??'#39302b');
     skull.oval(side*headSize*.99,.019,.050,.010,.012,.011,'#13171b');
@@ -185,7 +186,8 @@ function createParts(s) {
   for (let i=-4;i<=4;i++) {
     const spread = Math.abs(i)/4;
     const fork=s.forkDepth??(s.fork?.45:0);
-    const stream=i===-4 || i===4 ? s.streamers??0 : 0;
+    const streamer=s.centralStreamers ? Math.abs(i)===1 : Math.abs(i)===4;
+    const stream=streamer?s.streamers??0:0;
     const distance=tail*(s.tail??1)*(fork?1-fork*(1-spread):1-spread*.22)+stream;
     tailParts.feather(V(i*.009,0,0),V(i*(fork?.033:.027),-.015,-distance),stream?.013:.024,tint(s.tailColor??wing,.88+spread*.15));
   }

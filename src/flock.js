@@ -105,6 +105,7 @@ export class Flock {
     let landing=0;
     bird.action.gait=null;
     bird.action.display=0;
+    bird.action.submerged=false;
     bird.action.yaw=bird.perch.yaw;
     if (resting) {
       bird.loop.position.copy(bird.land);
@@ -112,6 +113,7 @@ export class Flock {
     } else if (bird.state==='excursion') {
       const t=Math.min(transition/bird.excursion.duration,1);
       excursionPosition(bird,t,bird.loop.position);
+      bird.action.submerged=bird.spec.excursion==='plunge' && bird.loop.position.y<-.075;
       landing=Math.max(0,(t-.80)*5);
       if (t===1) {
         bird.state='perched';
@@ -165,7 +167,7 @@ export class Flock {
     bird.loop.rotation.set(bird.pitch,bird.heading,bird.bank+clingRoll,'YXZ');
 
     const perched=bird.state==='perched';
-    bird.flying.root.visible=!perched;
+    bird.flying.root.visible=!perched && !bird.action.submerged;
     bird.sitting.root.visible=perched;
     const wings=wingPower(bird,this.time);
     poseBird(perched?bird.sitting:bird.flying,this.time,bird.phase,Math.max(wings,landing*.69),landing,bird.action);

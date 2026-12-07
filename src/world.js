@@ -134,6 +134,16 @@ export function makeWorld(scene) {
     if(((x+8)/12)**2+((z+12)/7)**2<.90) block(x,-.004,z,between(.15,1.6),.009,.024,'#87a7a0');
   }
 
+  for(let row=0;row<3;row++) for(let i=0;i<17;i++) {
+    const yaw=(i-8)*.104+Math.PI;
+    const x=-8-Math.sin(yaw)*(12.45-row*.75);
+    const z=-12-Math.cos(yaw)*(7.72-row*.86);
+    const y=.37+(i%4)*.19+row*.05;
+    const tip=v(x,y,z);
+    branch(v(x,-.07,z),tip,.045,'#7d6f53');
+    perches.push({type:'shore',position:tip,yaw});
+  }
+
   const wallZ=2.8;
   const wallColors=['#a3987f','#b3a78c','#a6977d','#968c79','#b1a38d'];
   for(let row=0;row<5;row++) {
