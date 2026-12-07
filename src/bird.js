@@ -57,15 +57,26 @@ class Parts {
   }
 
   feather(base, tip, width, color) {
-    const line = tip.clone().sub(base);
-    const side = V(line.z, 0, -line.x).normalize().multiplyScalar(width);
-    const edge = base.clone().addScaledVector(line, .43);
-    const ridge = edge.clone().add(V(0,width*.24,0));
-    const a = edge.clone().add(side);
-    const b = edge.clone().sub(side);
-    const vertices = [base,a,ridge,a,tip,ridge,tip,b,ridge,b,base,ridge];
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices.flatMap(v=>v.toArray()),3));
+    const line=tip.clone().sub(base);
+    const cross=V(line.z,0,-line.x).normalize();
+    const sections=[[0,.25],[.24,.76],[.57,1],[.81,.89],[.94,.49],[1,0]];
+    const points=sections.map(([along,breadth])=>{
+      const center=base.clone().addScaledVector(line,along);
+      const edge=width*breadth;
+      return [center.clone().addScaledVector(cross,edge),
+        center.clone().add(V(0,edge*.23,0)),
+        center.clone().addScaledVector(cross,-edge)];
+    });
+    const vertices=[];
+    for(let i=1;i<points.length;i++){
+      for(let side=0;side<2;side++){
+        const a=points[i-1][side], b=points[i][side], c=points[i-1][side+1], d=points[i][side+1];
+        vertices.push(...a,...b,...c);
+        if(i<points.length-1) vertices.push(...b,...d,...c);
+      }
+    }
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
     geometry.computeVertexNormals();
     this.add(geometry,color);
   }
@@ -84,9 +95,69 @@ function tint(color, factor) {
   return new T.Color(color).multiplyScalar(factor);
 }
 
+function bodyShell(w,h,l,back,belly) {
+  const geometry=new T.SphereGeometry(1,28,18).toNonIndexed();
+  const positions=geometry.attributes.position;
+  const colors=new Float32Array(positions.count*3);
+  const dorsal=new T.Color(back);
+  const ventral=new T.Color(belly);
+  const color=new T.Color();
+  for(let i=0;i<positions.count;i++){
+    const x=positions.getX(i), y=positions.getY(i), z=positions.getZ(i);
+    const taper=1+z*.22;
+    const breast=z*.28+Math.max(0,-y)*.74;
+    const transition=T.MathUtils.smoothstep(breast,.13,.52);
+    color.copy(dorsal).lerp(ventral,transition).multiplyScalar(.92+Math.abs(z)*.07);
+    color.toArray(colors,i*3);
+    positions.setXYZ(i,x*w*taper,y*h*taper+z*h*.19,z*l);
+  }
+  geometry.computeVertexNormals();
+  // Preserve smooth normals across the seam of the non-indexed UV sphere.
+  const normals=geometry.attributes.normal;
+  for(let i=0;i<positions.count;i++){
+    const z=positions.getZ(i)/l;
+    const taper=1+z*.22;
+    const x=positions.getX(i)/(w*taper);
+    const y=(positions.getY(i)-z*h*.19)/(h*taper);
+    const nx=x/(w*taper);
+    const ny=y/(h*taper);
+    const nz=(z-(x*x+y*y)*.22/taper-y*.19/taper)/l;
+    const length=Math.hypot(nx,ny,nz);
+    normals.setXYZ(i,nx/length,ny/length,nz/length);
+  }
+  geometry.deleteAttribute('uv');
+  geometry.setAttribute('color',new T.BufferAttribute(colors,3));
+  return geometry;
+}
+
+function taperedBill(parts,base,tip,width,arch,color) {
+  const shape=[[0,1],[.23,.91],[.52,.64],[.80,.33],[.96,.14],[1,.035]];
+  const vertices=[];
+  const point=(along,radius,angle)=>{
+    const x=Math.cos(angle)*width*radius;
+    const y=Math.sin(angle)*width*radius*.69;
+    return base.clone().lerp(tip,along).add(V(x,y+Math.sin(Math.PI*along)*arch,0));
+  };
+  for(let j=1;j<shape.length;j++){
+    for(let i=0;i<12;i++){
+      const left=i*Math.PI/6;
+      const right=(i+1)*Math.PI/6;
+      const a=point(...shape[j-1],left),b=point(...shape[j-1],right);
+      const c=point(...shape[j],left),d=point(...shape[j],right);
+      vertices.push(...a,...b,...c,...b,...d,...c);
+    }
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  geometry.computeVertexNormals();
+  parts.add(geometry,color);
+}
+
 function createParts(s,flight) {
-  const [baseWidth,h,l,span,baseBill,tail,leg] = forms[s.form];
-  const w=baseWidth*(s.bulk??1);
+  const [baseWidth,baseHeight,baseLength,span,baseBill,tail,leg] = forms[s.form];
+  const w=baseWidth*(s.bulk??1)*.93;
+  const h=baseHeight*(s.form==='dove'?.96:.87);
+  const l=baseLength*(s.form==='crow'?1.09:1.04);
   const bill=baseBill*(s.billLength??1);
   const [back,head,belly,wing,beak,foot] = s.colors;
   const form = s.form;
@@ -101,10 +172,7 @@ function createParts(s,flight) {
   const neck=new Parts();
   const body = new Parts();
   const gloss = s.iridescence ? new Parts() : null;
-  body.oval(0,0,0,w,h,l,back);
-  body.oval(0,-h*.24,l*.12,w*.91,h*.83,l*.86,belly);
-  body.oval(0,h*.50,-l*.12,w*.92,h*.55,l*.75,back);
-  body.oval(0,h*.18,l*.47,w*.83,h*.69,l*.54,belly);
+  body.geometry.push(bodyShell(w,h,l,back,belly));
   if (longNeck) {
     let bend=[V(0,h*.63,l*.91),V(0,headY*.77,headZ-.082)];
     if (tucked) bend=[V(0,h*.54,l*.98),V(0,h*.98,l*.53)];
@@ -178,14 +246,8 @@ function createParts(s,flight) {
     billTip.y -= form==='ibis'?.10:hook?.052:.037;
     skull.rod(billBase,mid,billWidth,beak);
     skull.rod(mid,billTip,billWidth*.74,form==='flamingo'?'#352e38':beak);
-  } else if (s.billArch) {
-    const mid=billBase.clone().lerp(billTip,.39).add(V(0,s.billArch,0));
-    skull.rod(billBase,mid,billWidth,beak);
-    skull.rod(mid,billTip,billWidth*.73,beak);
-    skull.rod(billBase,billTip,billWidth*.51,beak);
   } else {
-    skull.rod(billBase,billTip.clone().lerp(billBase,.09),billWidth,beak);
-    skull.rod(billTip.clone().lerp(billBase,.24),billTip,billWidth*.48,beak);
+    taperedBill(skull,billBase,billTip,billWidth,s.billArch??.008,beak);
   }
   if (s.cere) skull.oval(0,-.002,headSize*.96,.023,.017,.021,s.cere);
   if (s.crest) {
@@ -205,7 +267,8 @@ function createParts(s,flight) {
     const streamer=s.centralStreamers ? Math.abs(i)===1 : Math.abs(i)===4;
     const stream=streamer?s.streamers??0:0;
     const distance=tail*(s.tail??1)*(fork?1-fork*(1-spread):1-spread*.22)+stream;
-    tailParts.feather(V(i*.009,0,0),V(i*(fork?.033:.027),-.015,-distance),stream?.013:.024,tint(s.tailColor??wing,.88+spread*.15));
+    const layer=Math.abs(i)*.0023;
+    tailParts.feather(V(i*.009,layer,0),V(i*(fork?.033:.027),-.015+layer,-distance),stream?.013:.024,tint(s.tailColor??wing,.88+spread*.15));
   }
   const train=s.train?new Parts():null;
   if (train) {
@@ -248,11 +311,12 @@ function createParts(s,flight) {
     for(let i=0;i<12;i++) {
       const f = i/11;
       const tipX = span*(.11+.89*f);
-      const finger=form==='raptor' && f>.58 && !folded ? (i%3)*.025+.025 : 0;
+      const finger=form==='raptor' && f>.58 && !folded ? (i%3)*.018+.016 : 0;
       const tipZ = folded ? -.26-.105*f : -.24+.235*(f**1.6)-sweep*f-finger;
       const patch=!folded && s.flightPatch && f>.32 && f<.73;
       const color = patch?s.flightPatch:(f>.60 && s.tips)?s.tips:tint(main,.64+(i%3)*.062+f*.18);
-      parts.feather(reach(tipX*.72,.031-f*.055),reach(tipX,tipZ),(.041-finger*.43)*shape,color);
+      const layer=V(0,(11-i)*.0024,0);
+      parts.feather(reach(tipX*.56,.047-f*.037).add(layer),reach(tipX,tipZ).add(layer),(.052-finger*.48)*shape,color);
     }
     for(let i=0;i<8;i++) {
       const f = i/7;

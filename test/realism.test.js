@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as T from 'three';
+import { makeBird, poseBird, wingbeatDuration } from '../src/bird.js';
+import { exportBird } from '../src/export-bird.js';
+import { Flock } from '../src/flock.js';
+import { species } from '../src/species.js';
+import { makeWorld } from '../src/world.js';
+
+const {perches}=makeWorld(new T.Scene());
+const catalog=Object.values(species);
+
+globalThis.FileReader ??= class {
+  async readAsArrayBuffer(blob) {
+    this.result=await blob.arrayBuffer();
+    this.onloadend();
+  }
+};
+
+function advance(flock,seconds,observe=()=>{}) {
+  for (let i=0;i<seconds*30;i++) {
+    flock.update(1/30);
+    observe(flock.birds);
+  }
+  return flock.update(0);
+}
+
+function simulate(id,count=1) {
+  const flock=new Flock(perches);
+  flock.rebuild([species[id]],count);
+  return flock;
+}
+
+test('all 37 species have finite geometry and seamless export poses',async()=>{
+  assert.equal(catalog.length,37);
+  for (const spec of catalog) for (const flight of [false,true]) {
+    const bird=makeBird(spec,{flight});
+    const bounds=new T.Box3().setFromObject(bird.root);
+    assert.ok(!bounds.isEmpty() && [...bounds.min,...bounds.max].every(Number.isFinite),spec.id);
+    poseBird(bird,0);
+    const parts=[bird.head,bird.tail,bird.neck,bird.train,...bird.wings].filter(Boolean);
+    const initial=parts.map(p=>p.quaternion.clone());
+    poseBird(bird,flight?wingbeatDuration(spec):12);
+    parts.forEach((part,index)=>assert.ok(part.quaternion.angleTo(initial[index])<1e-6,spec.id));
+
+    const glb=Buffer.from(await exportBird(spec,flight));
+    assert.equal(glb.toString('ascii',0,4),'glTF');
+    assert.equal(glb.readUInt32LE(8),glb.length);
+    const json=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
+    const tracks=json.animations[0].channels.map(c=>[json.nodes[c.target.node].name,c.target.path]);
+    assert.ok(json.nodes.some(node=>node.extras?.scientificName===spec.scientific));
+    assert.ok(tracks.some(([name,path])=>name==='Head' && path==='rotation'));
+    if (flight && bird.neck) assert.ok(tracks.some(([name])=>name==='Neck'));
+    if (!flight && bird.train) assert.ok(tracks.some(([name,path])=>name==='Train' && path==='scale'));
+  }
+});
+
+test('full flocks have unique perches and respond to takeoff and land commands',()=>{
+  for (const group of [catalog,...catalog.map(spec=>[spec])]) {
+    const flock=new Flock(perches);
+    flock.rebuild(group,48);
+    assert.equal(new Set(flock.birds.map(b=>b.perch)).size,48,group[0].id);
+    if (group.length===1 && ['asian-palm-swift','common-kingfisher','greater-flamingo','little-cormorant'].includes(group[0].id)) {
+      assert.ok(flock.birds.every(b=>b.perch.type===group[0].preferred[0]),group[0].id);
+    }
+    for (const [behavior,perched] of [['perch',48],['flight',0],['perch',48]]) {
+      flock.behavior=behavior;
+      const result=advance(flock,6);
+      assert.deepEqual(result,{perched,flying:48-perched},group[0].id);
+      assert.ok(flock.birds.every(b=>[...b.loop.position,...b.loop.quaternion].every(Number.isFinite)));
+    }
+  }
+});
+
+test('species use ground gaits, shrub hops, and branch roosts',()=>{
+  const myna=simulate('common-myna');
+  let walked=false;
+  advance(myna,12,([bird])=>{walked ||= bird.action.gait==='walk';});
+  assert.ok(walked);
+
+  const bulbul=simulate('red-whiskered-bulbul');
+  const [bird]=bulbul.birds;
+  assert.ok(bird.alternate && bird.perch.type==='low');
+  const branch=bird.perch;
+  const visited=new Set();
+  advance(bulbul,14,([active])=>{if(active.state==='perched') visited.add(active.perch);});
+  assert.ok([...visited].some(perch=>perch!==branch));
+
+  const flock=simulate('indian-peafowl');
+  const [peacock]=flock.birds;
+  let displayed=false;
+  advance(flock,8,([bird])=>{displayed ||= bird.sitting.train.scale.x>.65;});
+  assert.equal(peacock.home.type,'ground');
+  assert.ok(displayed);
+  flock.dusk=true;
+  advance(flock,10);
+  assert.equal(peacock.perch.type,'tree');
+  assert.equal(peacock.state,'perched');
+  flock.dusk=false;
+  advance(flock,7);
+  assert.equal(peacock.perch,peacock.home);
+});
+
+test('palm swifts cling, kingfishers plunge, and cormorants swim and dry',()=>{
+  const swift=simulate('asian-palm-swift');
+  swift.behavior='perch';
+  advance(swift,8);
+  const [clinging]=swift.birds;
+  assert.ok(clinging.perch.upsideDown && clinging.land.y<clinging.perch.position.y);
+  assert.ok(Math.abs(clinging.loop.rotation.z)>3);
+
+  const kingfisher=simulate('common-kingfisher');
+  let plunged=false;
+  advance(kingfisher,20,([bird])=>{plunged ||= bird.action.submerged && !bird.flying.root.visible;});
+  assert.ok(plunged);
+  const cormorant=simulate('little-cormorant');
+  const observed=new Set();
+  advance(cormorant,26,([bird])=>{
+    if (bird.action.swimming) observed.add('swim');
+    if (bird.action.submerged) observed.add('dive');
+    if (bird.drying.root.visible) observed.add('dry');
+  });
+  assert.deepEqual(observed,new Set(['dry','swim','dive']));
+
+  const flamingo=simulate('greater-flamingo');
+  let filtered=false;
+  advance(flamingo,20,([bird])=>{filtered ||= bird.action.neck>1.75;});
+  assert.ok(filtered);
+  const [model]=flamingo.birds;
+  assert.ok(model.flying.head.position.z>model.sitting.head.position.z+.35);
+});
