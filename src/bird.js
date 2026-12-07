@@ -1,0 +1,266 @@
+import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const forms = {
+  // Body width, height and length, wing radius, bill length, tail length, leg height, flap rate
+  songbird:  [.12,.14,.22,.49,.11,.23,.12, 7],
+  myna:      [.14,.15,.24,.48,.14,.23,.12, 6],
+  crow:      [.14,.16,.26,.57,.17,.24,.12, 4.4],
+  dove:      [.16,.17,.25,.54,.09,.28,.10, 6],
+  parrot:    [.13,.15,.23,.48,.08,.47,.11, 5.6],
+  sunbird:   [.11,.13,.21,.45,.18,.22,.11, 9],
+  swift:     [.09,.10,.21,.66,.05,.25,.07, 8],
+  raptor:    [.13,.15,.24,.73,.08,.26,.13, 3.5],
+  kingfisher:[.14,.15,.21,.45,.24,.13,.08, 7.5],
+  peafowl:   [.16,.17,.26,.53,.08,.46,.23, 4],
+  heron:     [.12,.15,.23,.67,.22,.15,.30, 3.2],
+  cormorant: [.13,.14,.26,.64,.20,.22,.12, 4.6],
+  ibis:      [.13,.14,.24,.68,.28,.16,.27, 3.5],
+  stork:     [.14,.16,.24,.72,.23,.18,.32, 2.8],
+  wader:     [.13,.15,.22,.55,.12,.19,.23, 5],
+  flamingo:  [.12,.15,.24,.68,.12,.17,.48, 3.2]
+};
+const sphere = new T.SphereGeometry(1, 16, 10);
+const cylinder = new T.CylinderGeometry(.67, 1, 1, 8);
+const q = new T.Quaternion();
+const up = new T.Vector3(0, 1, 0);
+const material = new T.MeshStandardMaterial({ vertexColors:true, roughness:.79, side:T.DoubleSide });
+const modelCache = new WeakMap();
+const V = (x,y,z) => new T.Vector3(x,y,z);
+
+class Parts {
+  geometry = [];
+
+  add(shape, color) {
+    const geometry = shape.index ? shape.toNonIndexed() : shape;
+    geometry.deleteAttribute('uv');
+    const tint = new T.Color(color);
+    const colors = new Float32Array(geometry.attributes.position.count * 3);
+    for (let i = 0; i < colors.length; i += 3) tint.toArray(colors, i);
+    geometry.setAttribute('color', new T.BufferAttribute(colors, 3));
+    this.geometry.push(geometry);
+  }
+
+  oval(x,y,z,sx,sy,sz,color) {
+    this.add(sphere.clone().scale(sx,sy,sz).translate(x,y,z), color);
+  }
+
+  rod(from, to, radius, color) {
+    if (radius <= 0) return;
+    const vector = to.clone().sub(from);
+    const center = from.clone().lerp(to,.5);
+    q.setFromUnitVectors(up, vector.clone().normalize());
+    this.add(cylinder.clone().scale(radius,vector.length(),radius)
+      .applyQuaternion(q).translate(center.x,center.y,center.z), color);
+  }
+
+  feather(base, tip, width, color) {
+    const line = tip.clone().sub(base);
+    const side = V(line.z, 0, -line.x).normalize().multiplyScalar(width);
+    const edge = base.clone().addScaledVector(line, .43);
+    const ridge = edge.clone().add(V(0,width*.24,0));
+    const a = edge.clone().add(side);
+    const b = edge.clone().sub(side);
+    const vertices = [base,a,ridge,a,tip,ridge,tip,b,ridge,b,base,ridge];
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices.flatMap(v=>v.toArray()),3));
+    geometry.computeVertexNormals();
+    this.add(geometry,color);
+  }
+
+  finish() {
+    return mergeGeometries(this.geometry);
+  }
+}
+
+function curve(parts, points, radius, color) {
+  const path = new T.CatmullRomCurve3(points);
+  parts.add(new T.TubeGeometry(path, 12, radius, 8, false), color);
+}
+
+function tint(color, factor) {
+  return new T.Color(color).multiplyScalar(factor);
+}
+
+function createParts(s) {
+  const [w,h,l,span,bill,tail,leg] = forms[s.form];
+  const [back,head,belly,wing,beak,foot] = s.colors;
+  const form = s.form;
+  const longNeck = ['heron','cormorant','ibis','stork','flamingo','peafowl'].includes(form);
+  const extraNeck = ({heron:.23,cormorant:.15,ibis:.18,stork:.21,flamingo:.42,peafowl:.22})[form] ?? 0;
+  const headSize = form === 'kingfisher' ? .104 : form === 'peafowl' ? .073 : .087;
+  const headY = h*.78 + extraNeck;
+  const headZ = l*.81 + (longNeck ? .03 : 0);
+  const body = new Parts();
+  body.oval(0,0,0,w*(s.bulk??1),h,l,back);
+  body.oval(0,-h*.24,l*.12,w*.91,h*.83,l*.86,belly);
+  body.oval(0,h*.50,-l*.12,w*.92,h*.55,l*.75,back);
+  body.oval(0,h*.18,l*.47,w*.83,h*.69,l*.54,belly);
+  if (longNeck) {
+    curve(body,[V(0,h*.15,l*.64),V(0,h*.65,l*.86),V(0,headY*.77,headZ-.05),V(0,headY,headZ)],headSize*.52,s.neck??belly);
+  } else {
+    body.oval(0,headY*.62,headZ*.67,headSize*.96,headSize*1.19,headSize,s.neck??head);
+  }
+  if (s.throat) body.oval(0,headY-.075,headZ+.037,headSize*.73,headSize*.86,headSize*.61,s.throat);
+  if (s.vent) body.oval(0,-h*.57,-l*.72,w*.49,h*.44,l*.33,s.vent);
+  if (s.spots) {
+    for (const side of [-1,1]) for (let i=0;i<7;i++) {
+      const z = headZ*.67-.046+(i%3)*.027;
+      const y = headY*.62-.039+Math.floor(i/3)*.029;
+      body.oval(side*(.077+(i===4?.006:0)),y,z,.008,.008,.009,belly);
+    }
+  }
+
+  const skull = new Parts();
+  skull.oval(0,0,0,headSize*.91,headSize,headSize*1.13,head);
+  for (const side of [-1,1]) {
+    if (s.cheek) skull.oval(side*headSize*.72,-.023,.019,headSize*.25,headSize*.44,headSize*.69,s.cheek);
+    if (s.eyePatch) skull.oval(side*headSize*.85,.015,.033,headSize*.22,headSize*.32,headSize*.60,s.eyePatch);
+    if (s.faceSpot) skull.oval(side*headSize*.97,.004,-.026,.010,.014,.015,s.faceSpot);
+    skull.oval(side*headSize*.89,.018,.046,.014,.017,.016,s.iris??'#39302b');
+    skull.oval(side*headSize*.99,.019,.050,.010,.012,.011,'#13171b');
+    skull.oval(side*headSize*1.08,.024,.053,.0035,.004,.004,'#f0e5cd');
+  }
+  const billBase = V(0,-.020,headSize*.81);
+  const billTip = V(0,-.026,headSize*.81+bill);
+  const hook = ['parrot','raptor','flamingo'].includes(form);
+  const curved = ['ibis','sunbird','cormorant'].includes(form);
+  const billWidth = headSize*(form==='parrot'?.55:form==='swift'?.40:.33);
+  if (curved || hook) {
+    const mid = billBase.clone().lerp(billTip,.56).add(V(0,.012,0));
+    billTip.y -= form==='ibis'?.10:hook?.052:.037;
+    skull.rod(billBase,mid,billWidth,beak);
+    skull.rod(mid,billTip,billWidth*.74,form==='flamingo'?'#352e38':beak);
+  } else {
+    skull.rod(billBase,billTip.clone().lerp(billBase,.09),billWidth,beak);
+    skull.rod(billTip.clone().lerp(billBase,.24),billTip,billWidth*.48,beak);
+  }
+  if (s.cere) skull.oval(0,-.002,headSize*.96,.023,.017,.021,s.cere);
+  if (s.crest) {
+    for (let i=0; i<4; i++) {
+      const x = (i-1.5)*.022;
+      const tall = form==='peafowl' || s.id==='red-whiskered-bulbul';
+      const tip = V(x*1.35,headSize+(tall?.109:.061)-Math.abs(x),-.058);
+      skull.rod(V(x*.33,headSize*.67,.005),tip,.009,s.crest);
+      if (form==='peafowl') skull.oval(tip.x,tip.y,tip.z,.013,.013,.010,s.crest);
+    }
+  }
+
+  const tailParts = new Parts();
+  for (let i=-4;i<=4;i++) {
+    const spread = Math.abs(i)/4;
+    const distance = tail*(s.tail??1)*(s.fork ? .58+spread*.45 : 1-spread*.22);
+    tailParts.feather(V(i*.009,0,0),V(i*(s.fork?.035:.027),-.015,-distance),.024,tint(s.tailColor??wing,.88+spread*.15));
+  }
+  if (s.train) {
+    for(let i=-7;i<=7;i++) {
+      const x = i*.026;
+      const z = -.77+Math.abs(i)*.024;
+      tailParts.feather(V(i*.005,0,0),V(x,0,z-.04),.030,tint('#537a42',.84+Math.abs(i)*.05));
+      tailParts.oval(x,.008,z+.018,.022,.009,.023,'#a59443');
+      tailParts.oval(x,.016,z+.018,.015,.004,.015,'#235e74');
+      tailParts.oval(x,.019,z+.018,.008,.003,.010,'#3a3b58');
+    }
+  }
+
+  const legs = new Parts();
+  for(const side of [-1,1]) {
+    const x = side*w*.46;
+    const top = V(x,.039,-.027);
+    const joint = V(x,-leg*.53,-.036);
+    const ankle = V(x,-leg,0);
+    const thickness = leg>.2?.011:.013;
+    legs.rod(top,joint,thickness*1.23,foot);
+    legs.rod(joint,ankle,thickness,foot);
+    for(let i=-1;i<=1;i++) {
+      const knuckle = V(x+i*.018,-leg-.003,.037);
+      legs.rod(ankle,knuckle,thickness*.71,s.feet??foot);
+      legs.rod(knuckle,V(x+i*.030,-leg-.012,.059),thickness*.51,s.feet??foot);
+    }
+    legs.rod(ankle,V(x,-leg-.010,-.038),thickness*.55,s.feet??foot);
+  }
+
+  function makeWing(side, folded) {
+    const parts = new Parts();
+    const shape = folded ? .45 : 1;
+    const reach = (x,z) => V(side*x*shape,0,z);
+    const sweep = ['swift','raptor'].includes(form) ? .10 : 0;
+    const main = folded ? s.folded??wing : wing;
+    parts.oval(side*span*.30*shape,.002,folded?-.072:-.010,span*.40*shape,.043,folded?.128:.103,main);
+    for(let i=0;i<12;i++) {
+      const f = i/11;
+      const tipX = span*(.11+.89*f);
+      const tipZ = folded ? -.26-.105*f : -.24+.235*(f**1.6)-sweep*f;
+      const color = (f>.60 && s.tips) ? s.tips : tint(main,.64+(i%3)*.062+f*.18);
+      parts.feather(reach(tipX*.72,.031-f*.055),reach(tipX,tipZ),.041*shape,color);
+    }
+    for(let i=0;i<8;i++) {
+      const f = i/7;
+      const x = span*(.08+.58*f);
+      const z = folded?-.068:.020;
+      parts.feather(reach(x,z+.067).add(V(0,.027,0)),reach(x+span*.16,z-.125+f*.055).add(V(0,.027,0)),
+        .039*shape,s.bar && i<6?tint(s.bar,.76+f*.23):tint(main,1.0+(i%2)*.13));
+      if (s.doubleBar && i<6) parts.feather(reach(x,z-.044).add(V(0,.032,0)),reach(x+span*.15,z-.185).add(V(0,.027,0)),.028*shape,s.bar);
+    }
+    return parts.finish();
+  }
+
+  return {w,h,l,leg,headY,headZ,body:body.finish(),skull:skull.finish(),tail:tailParts.finish(),legs:legs.finish(),
+    wings:[makeWing(-1,false),makeWing(1,false)], folded:[makeWing(-1,true),makeWing(1,true)]};
+}
+
+export function makeBird(spec, {flight=true, cinematicScale=1}={}) {
+  if (!modelCache.has(spec)) modelCache.set(spec,createParts(spec));
+  const model = modelCache.get(spec);
+  const root = new T.Group();
+  root.name = spec.id;
+  const attach = (name, geometry, x=0,y=0,z=0) => {
+    const mesh = new T.Mesh(geometry,material);
+    mesh.name = name;
+    mesh.position.set(x,y,z);
+    root.add(mesh);
+    return mesh;
+  };
+  attach('Body', model.body);
+  const head = attach('Head',model.skull,0,model.headY,model.headZ);
+  const tail = attach('Tail',model.tail,0,.016,-model.l*.77);
+  const legs = attach('Legs',model.legs,0,-model.h*.69,.011);
+  const wings = (flight?model.wings:model.folded).map((geometry,i) => {
+    const side = i*2-1;
+    const mesh = attach(i===0?'LeftWing':'RightWing',geometry,side*model.w*.60,model.h*.40,.035);
+    if (!flight) {
+      mesh.rotation.z = side*-.93;
+      mesh.rotation.y = side*.47;
+    }
+    return mesh;
+  });
+  const size = (spec.length/(2.4*model.l+forms[spec.form][5]*(spec.tail??1)))/100 * cinematicScale;
+  root.scale.setScalar(size);
+  root.userData.groundClearance = (model.leg+model.h*.69+.012)*size;
+  root.userData.species = spec.name;
+  root.userData.scientificName = spec.scientific;
+  return {root, head, tail, legs, wings, spec, flight};
+}
+
+export function wingbeatDuration(spec) {
+  return 1/forms[spec.form][7];
+}
+
+export function poseBird(bird,time,phase=0,power=1,landing=0) {
+  if (!bird.flight) {
+    const idle = time*Math.PI/6;
+    bird.head.rotation.y = Math.sin(idle*3+phase)*.12 + Math.sin(idle+phase)*.12;
+    bird.head.rotation.x = Math.sin(idle*4+phase)*.06;
+    bird.tail.rotation.x = (bird.spec.train?.22:.08)+Math.sin(idle*2+phase)*.05;
+    return;
+  }
+  const flap = Math.sin(time*forms[bird.spec.form][7]*Math.PI*2+phase);
+  bird.wings.forEach((mesh,i) => {
+    const side=i*2-1;
+    mesh.rotation.z = side * (.08 + flap*.88*power + landing*.23);
+    mesh.rotation.y = side * (.035 + Math.cos(time*forms[bird.spec.form][7]*Math.PI*2+phase)*.14*power);
+  });
+  bird.head.rotation.x = -.10 + flap*.035*power;
+  bird.tail.rotation.x = -.13 + flap*.12*power + landing*.28;
+  bird.legs.rotation.x = 1.25*(1-landing);
+}
