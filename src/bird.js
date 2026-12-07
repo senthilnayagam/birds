@@ -22,6 +22,7 @@ wader:     [.13,.15,.22,.55,.19,.23, 5],
 flamingo:  [.12,.15,.24,.68,.17,.48, 3.2]
 };
 const longNeckForms=new Set(['heron','cormorant','ibis','stork','flamingo','peafowl']);
+const trailingLegForms=new Set(['heron','ibis','stork','flamingo','wader']);
 const sphere = new T.SphereGeometry(1, 16, 10);
 const cylinder = new T.CylinderGeometry(.67, 1, 1, 8);
 const q = new T.Quaternion();
@@ -259,22 +260,22 @@ function createParts(s,flight) {
     }
   }
 
-  const feet = [-1,1].map(side=>{
-    const parts=new Parts();
-    const top = V(0,.039,-.027);
-    const joint = V(0,-leg*.53,-.036);
-    const ankle = V(0,-leg,0);
-    const thickness = leg>.2?.011:.013;
-    parts.rod(top,joint,thickness*1.23,foot);
-    parts.rod(joint,ankle,thickness,foot);
-    for(let i=-1;i<=1;i++) {
-      const knuckle = V(i*.018,-leg-.003,.037);
-      parts.rod(ankle,knuckle,thickness*.71,s.feet??foot);
-      parts.rod(knuckle,V(i*.030,-leg-.012,.059),thickness*.51,s.feet??foot);
-    }
-    parts.rod(ankle,V(0,-leg-.010,-.038),thickness*.55,s.feet??foot);
-    return {x:side*w*.46,geometry:parts.finish()};
-  });
+  const thigh=new Parts();
+  const shin=new Parts();
+  const toes=new Parts();
+  const knee=V(0,-leg*.53,-.036);
+  const ankle=V(0,-leg,0);
+  const ankleOffset=ankle.clone().sub(knee);
+  const thickness=leg>.2?.011:.013;
+  thigh.rod(V(0,.039,-.027),knee,thickness*1.23,foot);
+  shin.rod(V(0,0,0),ankleOffset,thickness,foot);
+  for(let i=-1;i<=1;i++) {
+    const knuckle=V(i*.018,-.003,.037);
+    toes.rod(V(0,0,0),knuckle,thickness*.71,s.feet??foot);
+    toes.rod(knuckle,V(i*.030,-.012,.059),thickness*.51,s.feet??foot);
+  }
+  toes.rod(V(0,0,0),V(0,-.010,-.038),thickness*.55,s.feet??foot);
+  const limbs={knee,ankleOffset,thigh:thigh.finish(),shin:shin.finish(),toes:toes.finish()};
 
   function makeWing(side, folded) {
     const parts = new Parts();
@@ -304,7 +305,7 @@ function createParts(s,flight) {
     return parts.finish();
   }
 
-  return {w,h,l,leg,headY,headZ,bill:modeledBill,neckBase,neck:longNeck?neck.finish():null,body:body.finish(),skull:skull.finish(),tail:tailParts.finish(),feet,train:train?.finish(),gloss:gloss?.finish(),
+  return {w,h,l,leg,headY,headZ,bill:modeledBill,neckBase,neck:longNeck?neck.finish():null,body:body.finish(),skull:skull.finish(),tail:tailParts.finish(),limbs,train:train?.finish(),gloss:gloss?.finish(),
     wings:[makeWing(-1,false),makeWing(1,false)], folded:[makeWing(-1,true),makeWing(1,true)]};
 }
 
@@ -333,9 +334,17 @@ export function makeBird(spec, {flight=true, cinematicScale=1, spread=false}={})
   if (model.gloss) attach('NeckSheen',model.gloss,0,0,0,iridescent);
   const legs=new T.Group();
   legs.name='Legs';
-  legs.position.set(0,-model.h*.69,.011);
+  const legMount=V(0,-model.h*.69,.011);
+  const tuckMount=V(0,-model.h*.18,-model.l*.15);
+  legs.position.copy(legMount);
   root.add(legs);
-  const feet=model.feet.map(({x,geometry},i)=>attach(i?'RightFoot':'LeftFoot',geometry,x,0,0,material,legs));
+  const limbs=[-1,1].map(side=>{
+    const name=side===-1?'Left':'Right';
+    const hip=attach(name+'Thigh',model.limbs.thigh,side*model.w*.46,0,0,material,legs);
+    const knee=attach(name+'Shin',model.limbs.shin,...model.limbs.knee,material,hip);
+    const foot=attach(name+'Foot',model.limbs.toes,...model.limbs.ankleOffset,material,knee);
+    return {hip,knee,foot};
+  });
   const wings = (flight||spread?model.wings:model.folded).map((geometry,i) => {
     const side = i*2-1;
     const mesh = attach(i===0?'LeftWing':'RightWing',geometry,side*model.w*.60,model.h*.40,.035);
@@ -350,11 +359,26 @@ export function makeBird(spec, {flight=true, cinematicScale=1, spread=false}={})
   root.userData.groundClearance = (model.leg+model.h*.69+.012)*size;
   root.userData.species = spec.name;
   root.userData.scientificName = spec.scientific;
-  return {root, head, neck, tail, legs, feet, train, wings, spec, flight, spread};
+  const bird={root,head,neck,tail,legs,limbs,legMount,tuckMount,train,wings,spec,flight,spread,
+    trailingLegs:trailingLegForms.has(spec.form)};
+  if (flight) poseFlightLegs(bird,0);
+  return bird;
 }
 
 export function wingbeatDuration(spec) {
   return 1/forms[spec.form][6];
+}
+
+function poseFlightLegs(bird,landing) {
+  const fold=1-T.MathUtils.smoothstep(landing,.16,.86);
+  bird.legs.rotation.x=(bird.trailingLegs?1.43:1.10)*fold;
+  if (bird.trailingLegs) bird.legs.position.copy(bird.legMount);
+  else bird.legs.position.lerpVectors(bird.legMount,bird.tuckMount,fold);
+  for (const {knee,foot} of bird.limbs) {
+    knee.rotation.x=(bird.trailingLegs?.31:-2.35)*fold;
+    foot.rotation.x=(bird.trailingLegs?1.27:1.25)*fold;
+    foot.scale.x=1-.33*fold;
+  }
 }
 
 export function poseBird(bird,time,phase=0,power=1,landing=0,activity={}) {
@@ -375,10 +399,10 @@ export function poseBird(bird,time,phase=0,power=1,landing=0,activity={}) {
     if (bird.spread) bird.wings.forEach((wing,i)=>{wing.rotation.z=(i*2-1)*(.26+Math.sin(idle*11+phase)*.045);});
     if (activity.gait) {
       const {gait,step}=activity;
-      bird.feet.forEach((foot,i)=>{foot.rotation.x=Math.sin(step+(i && gait!=='hop'?Math.PI:0))*.42;});
+      bird.limbs.forEach(({hip},i)=>{hip.rotation.x=Math.sin(step+(i && gait!=='hop'?Math.PI:0))*.42;});
       if (gait==='bob') bird.head.rotation.x+=Math.sin(step*2)*.20;
     } else {
-      bird.feet.forEach(foot=>{foot.rotation.x=0;});
+      bird.limbs.forEach(({hip})=>{hip.rotation.x=0;});
     }
     return;
   }
@@ -390,8 +414,7 @@ export function poseBird(bird,time,phase=0,power=1,landing=0,activity={}) {
   });
   bird.head.rotation.x = -.10 + flap*.035*power;
   bird.tail.rotation.x = -.13 + flap*.12*power + landing*.28;
-  const trailing=['heron','ibis','stork','flamingo','cormorant'].includes(bird.spec.form);
-  bird.legs.rotation.x=(trailing?1.53:1.25)*(1-landing);
+  poseFlightLegs(bird,landing);
   if (bird.neck) bird.neck.rotation.x=flap*.038*power-landing*.13;
   if (bird.train) bird.train.rotation.x=-.09;
 }

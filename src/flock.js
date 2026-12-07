@@ -155,7 +155,7 @@ export class Flock {
         excursionPosition(bird,t,bird.loop.position);
         bird.action.submerged=bird.spec.excursion==='plunge' && bird.loop.position.y<-.075;
       }
-      landing=Math.max(0,(t-.80)*5);
+      landing=Math.max(0,1-t/.16,(t-.80)*5);
       if (t===1) {
         bird.state='perched';
         bird.since=this.time;
@@ -164,7 +164,7 @@ export class Flock {
       const t=Math.min(transition/(bird.spec.train?1.8:.83),1);
       bird.loop.position.copy(bird.start).lerp(bird.land,ease(t));
       bird.loop.position.y+=Math.sin(t*Math.PI)*(bird.spec.train?.87:.38);
-      landing=Math.max(0,(t-.73)/.27);
+      landing=Math.max(0,1-t/.22,(t-.73)/.27);
       if (t===1) {
         bird.state='perched';
         bird.since=this.time;
