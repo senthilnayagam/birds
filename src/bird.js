@@ -35,7 +35,7 @@ const cylinder = new T.CylinderGeometry(.67, 1, 1, 8);
 const q = new T.Quaternion();
 const up = new T.Vector3(0, 1, 0);
 const material = new T.MeshStandardMaterial({ vertexColors:true, roughness:.79, side:T.DoubleSide });
-const iridescent = new T.MeshPhysicalMaterial({vertexColors:true, roughness:.42, iridescence:.72, iridescenceIOR:1.34, iridescenceThicknessRange:[145,315]});
+const iridescent = new T.MeshPhysicalMaterial({vertexColors:true, roughness:.42, iridescence:.72, iridescenceIOR:1.34, iridescenceThicknessMinimum:145, iridescenceThicknessMaximum:315});
 const modelCache = new WeakMap();
 const V = (x,y,z) => new T.Vector3(x,y,z);
 
