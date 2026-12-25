@@ -92,3 +92,69 @@ test('audio starts only when enabled, follows inspection, and stops when muted o
   audio.play();
   assert.equal(played.length,4);
 });
+
+test('audio recovers from interruptions, reports blocked recovery, and respects mute during recovery',async t=>{
+  class AudioContext {
+    state='suspended';
+    destination={};
+    resumeCalls=0;
+    async resume() {
+      this.resumeCalls++;
+      if (this.blocked) throw new Error('User interaction required');
+      if (this.pending) await this.pending;
+      this.state='running';
+    }
+    createGain() { return {gain:{value:1},connect(){}}; }
+  }
+  const page={hidden:false};
+  Object.assign(globalThis,{AudioContext,document:page});
+  t.after(()=>{delete globalThis.AudioContext;delete globalThis.document;});
+  const failures=[];
+  const scheduled=[];
+  const audio=new BirdAudio(()=>({inspection:species['house-crow']}),error=>failures.push(error));
+  audio.schedule=delay=>scheduled.push(delay);
+  await audio.setEnabled(true);
+  const context=audio.context;
+
+  context.state='suspended';
+  await context.onstatechange();
+  assert.equal(context.state,'running');
+  assert.equal(context.resumeCalls,2);
+  assert.equal(audio.enabled,true);
+  assert.equal(scheduled.length,2);
+
+  page.hidden=true;
+  context.state='suspended';
+  await context.onstatechange();
+  assert.equal(context.resumeCalls,2);
+  page.hidden=false;
+  await audio.refresh();
+  assert.equal(context.state,'running');
+  assert.equal(scheduled.length,3);
+
+  context.blocked=true;
+  context.state='suspended';
+  await context.onstatechange();
+  assert.equal(audio.enabled,false);
+  assert.equal(failures.length,1);
+  assert.match(failures[0].message,/User interaction/);
+  assert.equal(scheduled.length,3);
+
+  context.blocked=false;
+  await audio.setEnabled(true);
+  assert.equal(audio.enabled,true);
+  let release;
+  context.pending=new Promise(resolve=>{release=resolve;});
+  context.state='suspended';
+  const first=audio.refresh();
+  const calls=context.resumeCalls;
+  const second=audio.refresh();
+  assert.equal(context.resumeCalls,calls,'concurrent refreshes share a recovery');
+  const beforeMute=scheduled.length;
+  await audio.setEnabled(false);
+  release();
+  await Promise.all([first,second]);
+  assert.equal(audio.enabled,false);
+  assert.equal(scheduled.length,beforeMute,'a completed recovery must not restart muted audio');
+  assert.equal(failures.length,1);
+});

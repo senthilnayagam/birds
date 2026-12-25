@@ -5,6 +5,7 @@ import { makeBird, poseBird } from './bird.js';
 import { makeWorld } from './world.js';
 import { Flock } from './flock.js';
 import { BirdAudio } from './bird-audio.js';
+import { prepareInspection, fitInspectionCamera } from './inspection.js';
 import './style.css';
 
 const byId=id=>document.getElementById(id);
@@ -30,13 +31,18 @@ const world=makeWorld(scene);
 const flock=new Flock(world.perches);
 scene.add(flock.root);
 let inspection;
+let inspectionBounds;
 let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let last=0;
 let previewTime=0;
 let renderer;
 let controls;
 const camera=new T.PerspectiveCamera(43,1,.06,205);
-const birdAudio=new BirdAudio(()=>({inspection:view==='bird'?selected:null,birds:flock.birds,camera}));
+const birdAudio=new BirdAudio(()=>({inspection:view==='bird'?selected:null,birds:flock.birds,camera}),()=>{
+  soundStatus.textContent='Bird sounds were interrupted. Turn sound on to try again.';
+  soundStatus.hidden=false;
+  updateSoundButton();
+});
 const soundButton=byId('bird-sound');
 const soundStatus=byId('sound-status');
 
@@ -70,6 +76,7 @@ function initRenderer() {
     renderer.setSize(width,height,false);
     camera.aspect=width/height;
     camera.updateProjectionMatrix();
+    if (view==='bird') fitInspectionView();
   };
   new ResizeObserver(resize).observe(viewport);
   resize();
@@ -86,27 +93,26 @@ function resetView() {
     controls.maxDistance=45;
     controls.maxPolarAngle=Math.PI*.49;
   } else {
-    camera.position.set(1.4,.57,1.65);
-    if (viewport.clientWidth<620) camera.position.multiplyScalar(1.28);
-    controls.target.set(0,.06,0);
     controls.minDistance=.83;
-    controls.maxDistance=5;
     controls.maxPolarAngle=Math.PI*.90;
+    fitInspectionView(true);
   }
+  controls.update();
+}
+
+function fitInspectionView(reset=false) {
+  if (!controls || !inspectionBounds) return;
+  const distance=fitInspectionCamera(camera,inspectionBounds,controls.target,reset);
+  controls.maxDistance=Math.max(5,distance*2);
   controls.update();
 }
 
 function rebuildInspection() {
   if (inspection) inspectScene.remove(inspection.root);
   inspection=makeBird(selected,{flight:byId('pose').value==='flight'});
-  const box=new T.Box3().setFromObject(inspection.root);
-  const dimensions=box.getSize(new T.Vector3());
-  const center=box.getCenter(new T.Vector3());
-  const multiplier=1.25/Math.max(dimensions.x,dimensions.y,dimensions.z);
-  inspection.root.scale.multiplyScalar(multiplier);
-  inspection.root.position.copy(center.multiplyScalar(-multiplier));
-  poseBird(inspection,previewTime,0);
+  inspectionBounds=prepareInspection(inspection,previewTime);
   inspectScene.add(inspection.root);
+  if (view==='bird') fitInspectionView();
 }
 
 function setView(next) {

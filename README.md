@@ -33,7 +33,7 @@ Most birds fold their legs into their belly feathers during flight. Long-legged 
 
 ## Verify locally
 
-Run `npm test` for model and GLB checks, 48-bird landing and takeoff scenarios, and representative behavior tests.
+Run `npm test` for model and GLB checks, 48-bird landing and takeoff scenarios, commands during excursions, audio interruption recovery, and inspection framing across desktop and mobile aspect ratios.
 
 ## Extend the catalog
 

@@ -9,8 +9,9 @@ export class BirdAudio {
   generation=0;
   buffers=new Map();
 
-  constructor(scene) {
+  constructor(scene, onError=()=>{}) {
     this.scene=scene;
+    this.onError=onError;
   }
 
   async setEnabled(enable) {
@@ -19,14 +20,15 @@ export class BirdAudio {
     const generation=++this.generation;
     if (!enable) return;
     try {
-      if (!this.context) {
+      if (!this.context || this.context.state==='closed') {
         this.context=new AudioContext();
+        this.context.onstatechange=()=>this.refresh();
         this.output=this.context.createGain();
         this.output.gain.value=.40;
         this.output.connect(this.context.destination);
       }
-      await this.context.resume();
-      if (generation===this.generation) this.refresh();
+      await this.resume();
+      if (generation===this.generation) await this.refresh();
     } catch (error) {
       if (generation!==this.generation) return;
       this.enabled=false;
@@ -42,10 +44,27 @@ export class BirdAudio {
     this.voice=null;
   }
 
-  refresh() {
+  resume() {
+    this.recovery??=this.context.resume().finally(()=>{this.recovery=null;});
+    return this.recovery;
+  }
+
+  async refresh() {
     this.stop();
-    if (!this.enabled || document.hidden || this.context?.state!=='running') return;
-    this.schedule(this.scene().inspection?.id?0:450);
+    if (!this.enabled || document.hidden || !this.context) return;
+    const generation=this.generation;
+    try {
+      if (this.context.state!=='running') await this.resume();
+      if (generation!==this.generation || !this.enabled || document.hidden) return;
+      if (this.context.state!=='running') throw new Error('Bird audio could not resume.');
+      this.stop();
+      this.schedule(this.scene().inspection?.id?0:450);
+    } catch (error) {
+      if (generation!==this.generation || !this.enabled || document.hidden) return;
+      this.enabled=false;
+      this.stop();
+      this.onError(error);
+    }
   }
 
   schedule(delay) {

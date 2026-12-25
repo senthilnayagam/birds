@@ -248,3 +248,47 @@ test('palm swifts cling, kingfishers plunge, and cormorants swim and dry',()=>{
   const [model]=flamingo.birds;
   assert.ok(model.flying.head.position.z>model.sitting.head.position.z+.35);
 });
+
+test('land and takeoff commands interrupt excursions and relocations without teleporting',()=>{
+  for (const id of ['little-cormorant','common-kingfisher','ruby-throated-hummingbird','red-whiskered-bulbul']) {
+    for (const behavior of ['flight','perch']) for (const progress of [.05,.5,.95]) {
+      const flock=simulate(id);
+      const bird=flock.birds[0];
+      let steps=0;
+      while (!['excursion','relocating'].includes(bird.state) && steps++<900) flock.update(1/30);
+      assert.ok(steps<900,id+' starts an excursion');
+      const duration=bird.state==='excursion'?bird.excursion.duration:.83;
+      advance(flock,duration*progress);
+      const previous=bird.loop.position.clone();
+      flock.behavior=behavior;
+      flock.update(0);
+      assert.equal(bird.state,behavior==='flight'?'takeoff':'landing',id);
+      assert.ok(bird.loop.position.distanceTo(previous)<1e-9,id+' preserves position');
+      const result=advance(flock,3);
+      assert.deepEqual(result,{perched:behavior==='perch'?1:0,flying:behavior==='flight'?1:0,swimming:0},id);
+      assert.ok([...bird.loop.position,...bird.loop.quaternion].every(Number.isFinite));
+    }
+  }
+});
+
+test('flock commands can reverse an unfinished landing or takeoff',()=>{
+  for (const [first,second,transition] of [['flight','perch','landing'],['perch','flight','takeoff']]) {
+    const flock=simulate('rock-pigeon');
+    flock.behavior=second;
+    advance(flock,6);
+    const [bird]=flock.birds;
+    flock.behavior=first;
+    const initialTransition=first==='flight'?'takeoff':'landing';
+    let steps=0;
+    while (bird.state!==initialTransition && steps++<180) flock.update(1/30);
+    assert.equal(bird.state,initialTransition);
+    advance(flock,.5);
+    flock.behavior=second;
+    const previous=bird.loop.position.clone();
+    flock.update(0);
+    assert.equal(bird.state,transition);
+    assert.ok(bird.loop.position.distanceTo(previous)<1e-9);
+    advance(flock,3);
+    assert.equal(bird.state,second==='flight'?'flight':'perched');
+  }
+});

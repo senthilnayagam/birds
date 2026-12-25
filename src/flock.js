@@ -106,6 +106,14 @@ export class Flock {
   move(bird, seconds) {
     const age=this.time-bird.since;
     const wantsPerch=this.desired(bird);
+    const interrupted=bird.state==='excursion' || bird.state==='relocating'
+      || (bird.state==='landing' && !wantsPerch) || (bird.state==='takeoff' && wantsPerch);
+    if (this.behavior!=='natural' && interrupted) {
+      bird.start.copy(bird.loop.position);
+      if (wantsPerch) this.landPosition(bird);
+      bird.state=wantsPerch?'landing':'takeoff';
+      bird.since=this.time;
+    }
     if (bird.state==='perched' && this.behavior==='natural' && bird.spec.form==='peafowl') {
       const destination=this.dusk?bird.alternate??bird.home:bird.home;
       if (destination!==bird.perch) this.relocate(bird,destination);
