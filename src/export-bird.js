@@ -7,7 +7,7 @@ export function exportBird(spec, flight) {
   const duration=flight?wingbeatDuration(spec):12;
   const steps=flight?24:120;
   const samples=Array.from({length:steps+1},(_,i)=>i*duration/steps);
-  const parts=flight?[...bird.wings,bird.head,bird.tail,bird.legs]:[bird.head,bird.tail];
+  const parts=flight?[...bird.wings,...bird.hands,bird.torso,bird.head,bird.tail,bird.legs]:[bird.head,bird.tail];
   if (flight && bird.neck) parts.push(bird.neck);
   if (bird.train) parts.push(bird.train);
   const rotations=parts.map(()=>[]);

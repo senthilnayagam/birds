@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#20271e">
   <meta name="description" content="An interactive Three.js field atlas of birds, flight and perching.">
+  <link rel="icon" href="data:,">
   <title>Birds · Field atlas</title>
 </head>
 <body>
@@ -54,6 +55,31 @@
           <label class="setting" for="pose">Pose <select id="pose"><option value="perch">Perched</option><option value="flight">In flight</option></select></label>
         </div>
         <label class="setting light-setting" for="light">Light <select id="light"><option value="dawn">Dawn</option><option value="day">Daylight</option><option value="dusk">Dusk</option></select></label>
+        <details id="effects">
+          <summary>Rendering settings</summary>
+          <label class="setting">Quality <select id="quality"><option value="auto">Adaptive</option><option value="high">High</option><option value="low">Mobile</option></select></label>
+          <div class="switches">
+            <label><input id="ibl" type="checkbox" checked> HDR lighting</label>
+            <label><input id="shadows" type="checkbox" checked> Soft shadows</label>
+            <label><input id="filmic" type="checkbox" checked> ACES film</label>
+            <label><input id="background" type="checkbox" checked> Forest portrait</label>
+            <label><input id="mist" type="checkbox" checked> Haze</label>
+            <label><input id="wind" type="checkbox" checked> Wind</label>
+            <label><input id="pollen" type="checkbox" checked> Pollen</label>
+            <label><input id="life-size" type="checkbox"> Life-size flock</label>
+            <label><input id="ripples" type="checkbox" checked> Pond ripples</label>
+            <label><input id="reflection" type="checkbox" checked> Pond reflections</label>
+          </div>
+          <label class="setting">Exposure <input id="exposure" type="range" min=".55" max="1.55" step=".05" value="1"></label>
+          <span id="hdr-status" role="status"></span>
+        </details>
+        <section class="video-tools" aria-labelledby="video-heading">
+          <h3 id="video-heading">Video</h3>
+          <label class="setting" for="video-shape">Shape <select id="video-shape"><option value="landscape">Landscape 16:9</option><option value="portrait">Portrait 9:16</option><option value="square">Square</option><option value="view">Current view</option></select></label>
+          <label class="setting" for="video-length">Length <select id="video-length"><option value="5">5 seconds</option><option value="10" selected>10 seconds</option><option value="20">20 seconds</option><option value="60">1 minute</option></select></label>
+          <button type="button" id="export-video">Export video</button>
+          <p id="video-status" role="status"></p>
+        </section>
       </div>
       <section class="catalog" aria-labelledby="catalog-heading">
         <div class="catalog-title"><h2 id="catalog-heading">Species</h2><span id="catalog-count"></span></div>

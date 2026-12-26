@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBill } from './bill.js';
+import { cornea, down, grain, loft, materials, pointedVane, splitLoft, squareVane, vane } from './plumage.js';
 
 const forms = {
   // Body width, height and length, wing radius, tail length, leg height, flap rate
@@ -28,28 +29,65 @@ condor:    [.15,.17,.28,.96,.25,.14, 2.5],
 seabird:   [.12,.14,.245,.68,.20,.105, 5.2],
 tern:      [.099,.115,.215,.67,.24,.08, 6.1]
 };
+// Wingbeat character. amp: half the stroke angle. lift: dihedral. flex: wrist fold on the upstroke.
+// sweep: how far the wing is held back. down: extra time in the downstroke. twist: feathering of the
+// wing. tips: upturned hand in a glide.
+const beatDefaults={amp:.84,lift:.10,flex:.80,sweep:.04,down:.12,twist:.30,tips:.04};
+const beats=Object.fromEntries(Object.entries({
+  songbird:{amp:.94,flex:1},
+  crow:{amp:.70,flex:.70,down:.16},
+  dove:{amp:1.0,flex:.92,lift:.14},
+  parrot:{amp:.62,flex:.45,lift:.02},
+  sunbird:{amp:.96,flex:.90},
+  swift:{amp:.66,flex:.22,sweep:.16,lift:.03},
+  raptor:{amp:.60,flex:.62,down:.18,lift:.08,tips:.14},
+  peafowl:{amp:.98,flex:.85},
+  heron:{amp:.62,flex:.60,down:.18,lift:.06,tips:-.10},
+  cormorant:{amp:.62,flex:.45,lift:.05},
+  ibis:{amp:.60,flex:.48},
+  stork:{amp:.58,flex:.52,down:.18,tips:.10},
+  flamingo:{amp:.60,flex:.36},
+  crane:{amp:.58,flex:.50,down:.24,tips:.10},
+  puffin:{amp:.66,flex:.22,lift:.05},
+  hummingbird:{amp:1.0,flex:.25,down:0,hover:true},
+  toucan:{amp:.80,flex:.75},
+  condor:{amp:.50,flex:.42,down:.22,lift:.12,tips:.20},
+  seabird:{amp:.56,flex:.42,sweep:.09,lift:.04,tips:-.06},
+  tern:{amp:.80,flex:.60,sweep:.10}
+}).map(([form,beat])=>[form,{...beatDefaults,...beat}]));
+const stroke=new T.Euler();
+const sideways=new T.Vector3(1,0,0);
 const longNeckForms=new Set(['heron','cormorant','ibis','stork','flamingo','peafowl','crane']);
 const trailingLegForms=new Set(['heron','ibis','stork','flamingo','wader','crane']);
 const sphere = new T.SphereGeometry(1, 16, 10);
 const cylinder = new T.CylinderGeometry(.67, 1, 1, 8);
 const q = new T.Quaternion();
 const up = new T.Vector3(0, 1, 0);
-const material = new T.MeshStandardMaterial({ vertexColors:true, roughness:.79, side:T.DoubleSide });
-const iridescent = new T.MeshPhysicalMaterial({vertexColors:true, roughness:.42, iridescence:.72, iridescenceIOR:1.34, iridescenceThicknessMinimum:145, iridescenceThicknessMaximum:315});
+// Nose-up lean of the torso at rest, in radians. Flight models stay level.
+const posture={songbird:.42,myna:.42,crow:.32,dove:.24,parrot:.62,sunbird:.40,swift:.10,raptor:.72,kingfisher:.66,
+  peafowl:.12,heron:.34,cormorant:.62,ibis:.16,stork:.24,wader:.12,flamingo:.12,crane:.14,puffin:.80,hummingbird:.55,
+  toucan:.48,condor:.42,seabird:.10,tern:.06};
 const modelCache = new WeakMap();
 const V = (x,y,z) => new T.Vector3(x,y,z);
+const smooth = T.MathUtils.smoothstep;
 
 class Parts {
   geometry = [];
 
   add(shape, color) {
     const geometry = shape.index ? shape.toNonIndexed() : shape;
-    geometry.deleteAttribute('uv');
     const tint = new T.Color(color);
     const colors = new Float32Array(geometry.attributes.position.count * 3);
     for (let i = 0; i < colors.length; i += 3) tint.toArray(colors, i);
     geometry.setAttribute('color', new T.BufferAttribute(colors, 3));
+    if (!geometry.attributes.uv) {
+      geometry.setAttribute('uv',new T.BufferAttribute(new Float32Array(geometry.attributes.position.count*2),2));
+    }
     this.geometry.push(geometry);
+  }
+
+  painted(geometry) {
+    this.geometry.push(geometry.index?geometry.toNonIndexed():geometry);
   }
 
   oval(x,y,z,sx,sy,sz,color) {
@@ -65,29 +103,8 @@ class Parts {
       .applyQuaternion(q).translate(center.x,center.y,center.z), color);
   }
 
-  feather(base, tip, width, color) {
-    const line=tip.clone().sub(base);
-    const cross=V(line.z,0,-line.x).normalize();
-    const sections=[[0,.25],[.24,.76],[.57,1],[.81,.89],[.94,.49],[1,0]];
-    const points=sections.map(([along,breadth])=>{
-      const center=base.clone().addScaledVector(line,along);
-      const edge=width*breadth;
-      return [center.clone().addScaledVector(cross,edge),
-        center.clone().add(V(0,edge*.23,0)),
-        center.clone().addScaledVector(cross,-edge)];
-    });
-    const vertices=[];
-    for(let i=1;i<points.length;i++){
-      for(let side=0;side<2;side++){
-        const a=points[i-1][side], b=points[i][side], c=points[i-1][side+1], d=points[i][side+1];
-        vertices.push(...a,...b,...c);
-        if(i<points.length-1) vertices.push(...b,...d,...c);
-      }
-    }
-    const geometry=new T.BufferGeometry();
-    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-    geometry.computeVertexNormals();
-    this.add(geometry,color);
+  feather(base, tip, width, color, style) {
+    this.painted(vane(along=>({point:base.clone().lerp(tip,along),normal:up}),width,color,style));
   }
 
   finish() {
@@ -95,147 +112,182 @@ class Parts {
   }
 }
 
-function curve(parts, points, radius, color) {
-  const path = new T.CatmullRomCurve3(points);
-  parts.add(new T.TubeGeometry(path, 12, radius, 8, false), color);
-}
-
 function tint(color, factor) {
   return new T.Color(color).multiplyScalar(factor);
 }
 
-function bodyShell(w,h,l,back,belly,breast,form) {
-  const geometry=new T.SphereGeometry(1,28,18).toNonIndexed();
-  const positions=geometry.attributes.position;
-  const colors=new Float32Array(positions.count*3);
-  const dorsal=new T.Color(back);
-  const ventral=new T.Color(belly);
-  const chest=breast?new T.Color(breast):null;
-  const color=new T.Color();
-  for(let i=0;i<positions.count;i++){
-    const x=positions.getX(i), y=positions.getY(i), z=positions.getZ(i);
-    const taper=1+z*.22;
-    const vent=z*.28+Math.max(0,-y)*.74;
-    const transition=T.MathUtils.smoothstep(vent,.13,.52);
-    color.copy(dorsal).lerp(ventral,transition).multiplyScalar(.92+Math.abs(z)*.07);
-    if (chest) color.lerp(chest,T.MathUtils.smoothstep(z,.26,.84)*T.MathUtils.smoothstep(y,-.9,-.17));
-    color.toArray(colors,i*3);
-    positions.setXYZ(i,x*w*taper,y*h*taper+z*h*.19,z*l);
-  }
-  geometry.computeVertexNormals();
-  // Preserve smooth normals across the seam of the non-indexed UV sphere.
-  const normals=geometry.attributes.normal;
-  for(let i=0;i<positions.count;i++){
-    const z=positions.getZ(i)/l;
-    const taper=1+z*.22;
-    const x=positions.getX(i)/(w*taper);
-    const y=(positions.getY(i)-z*h*.19)/(h*taper);
-    const nx=x/(w*taper);
-    const ny=y/(h*taper);
-    const nz=(z-(x*x+y*y)*.22/taper-y*.19/taper)/l;
-    const length=Math.hypot(nx,ny,nz);
-    normals.setXYZ(i,nx/length,ny/length,nz/length);
-  }
-  if (form==='puffin') geometry.rotateX(-.28);
-  geometry.deleteAttribute('uv');
-  geometry.setAttribute('color',new T.BufferAttribute(colors,3));
-  return geometry;
+// Blend weight of a soft-edged oval region, used to paint markings onto the head.
+function region(point,center,radius) {
+  const distance=Math.hypot(...point.map((value,i)=>(value-center[i])/radius[i]));
+  return 1-smooth(distance,.70,1.08);
 }
 
-function neckMarkings(parts,s,xRadius,headY,headZ,headSize) {
-  const centerY=headY*.64;
-  const centerZ=headZ*.73;
-  const vertical=headSize*1.21;
-  for(const side of [-1,1]){
-    const surface=(y,z,pad=0)=>{
-      const section=Math.max(.04,1-((y-centerY)/vertical)**2-((z-centerZ)/headSize)**2);
-      return V(side*(Math.sqrt(section)*xRadius+pad),y,z);
-    };
-    if(s.neckRing){
-      const line=[surface(centerY-.058,centerZ+.054,.016),surface(centerY-.017,centerZ+.016,.014),
-        surface(centerY+.028,centerZ-.016,.013),surface(centerY+.056,centerZ-.036,.009)];
-      curve(parts,line,.008,s.neckRing);
-      curve(parts,line.map(p=>p.clone().add(V(0,-.009,0))),.006,'#324c35');
-    }
-    if(s.spots){
-      const ink=new T.Color(s.neck);
-      const slope=s.id==='spotted-dove'?-.62:-.35;
-      for(let i=0;i<4;i++){
-        const z=centerZ-.051+i*.023;
-        for(let j=0;j<4;j++){
-          const y=centerY+.037+j*.022+(z-centerZ)*slope;
-          const point=surface(y,z,.006);
-          if(i===0 || j===0) parts.oval(...point,.011,.018,.018,ink);
-          parts.oval(point.x+side*.007,point.y,point.z,.008,.007,.008,s.spots);
-        }
-      }
-    }
-  }
+function paintHead(s,size) {
+  const base=new T.Color(s.colors[1]);
+  // Regions use head-radius units: sideways, up, toward the bill.
+  const marks=[
+    [s.nape,[0,.05,-.95],[1.2,1.1,.85]],
+    [s.cap,[0,.95,-.10],[1.25,.80,1.25]],
+    [s.crown,[0,.72,.52],[.75,.48,.55]],
+    [s.throat,[0,-.80,.45],[.72,.62,.80]],
+    [s.cheek,[.76,-.26,.20],[.62,.46,.62]],
+    [s.chin,[0,-.72,.62],[.62,.44,.50]],
+    [s.eyePatch,[.86,.14,.24],[.55,.27,.50].map(value=>value*(s.eyePatchSize??1))],
+    [s.lore,[.60,.05,.74],[.42,.17,.30]],
+    [s.faceMask,[.42,-.08,.78],[.62,.46,.42]],
+    [s.brow,[.70,.50,.16],[.55,.15,.78]],
+    [s.faceSpot,[.92,-.10,-.10],[.45,.17,.20]]
+  ].filter(([color])=>color).map(([color,...shape])=>[new T.Color(color),...shape]);
+  return (color,{x,y,z,noise})=>{
+    const point=[Math.abs(x)/size,y/size,z/size];
+    color.copy(base).multiplyScalar(.95+noise*.09);
+    for (const [mark,center,radius] of marks) color.lerp(mark,region(point,center,radius));
+    // Dark lore and eyelid seat the eye in the plumage.
+    color.multiplyScalar(1-(s.eyePatch?.12:.55)*region(point,[.80,.17,.40],[.5,.19,.19]));
+  };
 }
 
-function createParts(s,flight) {
-  const [baseWidth,baseHeight,baseLength,span,tail,leg] = forms[s.form];
-  const w=baseWidth*(s.bulk??1)*.93;
-  const h=baseHeight*(s.form==='dove'?.96:.87);
-  const l=baseLength*(s.form==='crow'?1.09:1.04);
-  const [back,head,belly,wing,,foot] = s.colors;
+function createParts(s,flight,detailed) {
+  const [baseWidth,baseHeight,baseLength,span,tail,baseLeg] = forms[s.form];
+  const leg=baseLeg*(s.legScale??1);
   const form = s.form;
+  const slim=s.slim??.94;
+  const w=baseWidth*(s.bulk??1)*.84*slim;
+  const h=baseHeight*.83*slim;
+  const l=baseLength*1.06*(s.stretch??1);
+  const [back,head,belly,wing,,foot] = s.colors;
   const longNeck=longNeckForms.has(form);
-  const extraNeck = ({heron:.23,cormorant:.15,ibis:.18,stork:.21,flamingo:.42,peafowl:.22,crane:.32})[form] ?? 0;
-  const headSize = s.headSize ?? (form === 'kingfisher' ? .104 : form === 'peafowl' ? .073 : .087);
+  const extraNeck = (({heron:.23,cormorant:.15,ibis:.18,stork:.21,flamingo:.42,peafowl:.22,crane:.32})[form] ?? 0)*(s.neckScale??1);
+  const headSize = (s.headSize ?? (form === 'kingfisher' ? .104 : form === 'peafowl' ? .073 : .087))*(longNeck?.68:form==='raptor'?.77:.82)*(s.headScale??.94);
+  const restLean=s.posture??(s.ground==='wag'?.16:posture[form]);
+  const lean=flight?0:restLean;
+  // Tilt torso coordinates around the hips. The legs stay upright.
+  const place=(x,y,z)=>V(x,y*Math.cos(lean)+z*Math.sin(lean),z*Math.cos(lean)-y*Math.sin(lean));
   const forwardNeck=flight && ['cormorant','ibis','stork','flamingo','crane'].includes(form);
   const tucked=flight && form==='heron';
-  const headY=forwardNeck?h*.40:tucked?h*1.06:h*(form==='puffin' && !flight?1.11:.78)+extraNeck;
-  const headZ=forwardNeck?l+extraNeck*(form==='flamingo'?1.38:1.1):l*.81+(longNeck?.03:0);
-  const neckBase=V(0,h*.12,l*.57);
-  const neck=new Parts();
-  const body = new Parts();
-  const gloss = s.iridescence ? new Parts() : null;
-  body.geometry.push(bodyShell(w,h,l,back,belly,s.breast,form));
+  const neckBase=place(0,h*.20,l*.66);
+  const shoulder=place(0,h*.16,l*.74);
+  let headY,headZ;
   if (longNeck) {
-    let bend=[V(0,h*.63,l*.91),V(0,headY*.77,headZ-.082)];
-    if (tucked) bend=[V(0,h*.54,l*.98),V(0,h*.98,l*.53)];
-    if (forwardNeck) bend=[V(0,h*.33,headZ*.53),V(0,h*.43,headZ*.79)];
-    const radius=headSize*(form==='flamingo'?.36:form==='heron'?.44:.53);
-    curve(neck,[neckBase,...bend,V(0,headY,headZ)].map(point=>point.clone().sub(neckBase)),radius,s.neck??belly);
+    headY=forwardNeck?h*.40:tucked?h*1.06:Math.max(h*.78,neckBase.y+h*.15)+extraNeck;
+    headZ=forwardNeck?l+extraNeck*(form==='flamingo'?1.38:1.1):tucked?l*.84:Math.max(l*.81+.03,neckBase.z+.05);
   } else {
-    (gloss??body).oval(0,headY*.64,headZ*.72,headSize*.98,headSize*1.21,headSize,s.neck??head);
-    if (gloss) {
-      for (const side of [-1,1]) {
-        gloss.oval(side*headSize*.65,headY*.55,headZ*.81,headSize*.39,headSize*.53,headSize*.70,'#406b62');
-        gloss.oval(side*headSize*.64,headY*.80,headZ*.71,headSize*.38,headSize*.34,headSize*.65,'#615779');
+    headY=flight?h*.36:shoulder.y+headSize*(.70+(s.neckLift??0))+h*.10;
+    headZ=flight?l*.74+headSize*1.05:shoulder.z+headSize*.62;
+  }
+
+  // Half width and height of the torso, tail to breast, as fractions of its size.
+  const torso=[[-1.06,.22,.03],[-.96,.20,.17],[-.72,.14,.47],[-.38,.05,.82],[0,0,1],[.36,.02,.99],[.66,.10,.80]];
+  const sections=torso.map(([z,y,r])=>{
+    const point=place(0,h*y,l*z);
+    return [point.y,point.z,w*r,h*r];
+  });
+  if (longNeck) {
+    for (const [z,y,r] of [[.86,.16,.52],[.98,.20,.22],[1.01,.21,.02]]) {
+      const point=place(0,h*y,l*z);
+      sections.push([point.y,point.z,w*r,h*r]);
+    }
+  } else {
+    sections.push([T.MathUtils.lerp(shoulder.y,headY,.42),T.MathUtils.lerp(shoulder.z,headZ,.42),
+      Math.max(w*.56,headSize*.87),Math.max(h*.55,headSize*.89)]);
+    sections.push([headY-headSize*.06,headZ-headSize*.10,headSize*.72,headSize*.76]);
+    sections.push([headY,headZ+headSize*.08,headSize*.30,headSize*.30]);
+  }
+  const neckStart=.70;
+  const shades=Object.fromEntries(Object.entries({back,belly,breast:s.breast,throat:s.throat,vent:s.vent,
+    neck:s.neck??head,ring:s.neckRing,bars:s.breastBars,scruff:s.scruff,collar:s.collar,gorget:s.gorget,ringEdge:'#324c35',sheenA:'#406b62',sheenB:'#615779'})
+    .filter(([,color])=>color).map(([name,color])=>[name,new T.Color(color)]));
+  const paintBody=(color,{t,up:lift,noise})=>{
+    const soft=(noise-.5)*.10;
+    const ventral=smooth(-lift+soft,-.08,.42);
+    color.copy(shades.back).lerp(shades.belly,ventral);
+    if (shades.scruff) color.lerp(shades.scruff,smooth(noise,.55,.95)*smooth(t,.35,.55)*(1-ventral)*.8);
+    if (shades.vent) color.lerp(shades.vent,smooth(-lift+soft,.05,.35)*(1-smooth(t+soft*.4,.17,.27)));
+    if (shades.breast) color.lerp(shades.breast,smooth(t+soft*.5,.44,.60)*ventral);
+    if (shades.bars) color.lerp(shades.bars,smooth(Math.sin(t*Math.PI*30),.1,.7)*ventral*smooth(t,.26,.36)*(1-smooth(t,.66,.76))*.8);
+    if (!longNeck) {
+      color.lerp(shades.neck,smooth(t+soft*.6,neckStart-.07,neckStart+.07));
+      if (shades.throat) color.lerp(shades.throat,smooth(t+soft*.5,neckStart-.02,neckStart+.08)*smooth(-lift+soft,.20,.62));
+      if (s.iridescence) {
+        const band=smooth(t,neckStart-.02,neckStart+.05)*(form==='dove'?1:.35);
+        color.lerp(shades.sheenA,band*.65).lerp(shades.sheenB,band*smooth(Math.sin(t*22),-.2,.7)*.6);
+      }
+      if (shades.collar) color.lerp(shades.collar,smooth(t+soft*.3,.665,.70)*(1-smooth(t+soft*.3,.80,.84))*(s.collarFull?1:smooth(lift+soft,-.45,-.15)));
+      if (shades.gorget) color.lerp(shades.gorget,(1-smooth(Math.abs(t+soft*.3-.70),.03,.06))*smooth(-lift+soft,-.05,.25));
+      if (shades.ring) {
+        const reach=1-smooth(-lift,.72,.92);
+        color.lerp(shades.ring,(1-smooth(Math.abs(t-.775),.012,.024))*reach);
+        color.lerp(shades.ringEdge,(1-smooth(Math.abs(t-.742),.008,.018))*reach);
       }
     }
-  }
-  if (s.neckRing || s.spots) neckMarkings(body,s,headSize*.98,headY,headZ,headSize);
-  if (s.scruff) {
-    for (const side of [-1,1]) for (let i=0;i<6;i++) {
-      body.feather(V(side*w*.46,h*.73,-.03-i*.022),V(side*w*.90,h*.48,-.10-i*.022),.022,tint(s.scruff,.74+(i%3)*.10));
+    color.multiplyScalar(.94+noise*.10);
+  };
+  const body=new Parts();
+  const gloss=s.iridescence && !longNeck?new Parts():null;
+  const sides=detailed?48:20,rings=detailed?78:36;
+  const shell=loft(sections,{rings,sides,feathers:13,rows:12,paint:paintBody});
+  if (gloss) {
+    const [rear,front]=splitLoft(shell,rings*2/3,sides);
+    body.painted(rear);
+    gloss.painted(front);
+  } else body.painted(shell);
+  if (detailed) body.painted(down(shell,rings,sides,h*.118));
+  if (s.spots) {
+    const {position,normal}=shell.attributes;
+    for (let ring=Math.round(rings*.72);ring<Math.round(rings*.83);ring++) for (const side of [-1,1]) for (let j=0;j<4;j++) {
+      // The middle column is the crown line, so these fall on each side of the neck.
+      const i=ring*(sides+1)+sides/2+side*(Math.round(sides*(s.spotsFront?.26:.10))+j*(detailed?2:1)+ring%2);
+      const point=V(0,0,0).fromBufferAttribute(position,i).addScaledVector(V(0,0,0).fromBufferAttribute(normal,i),.0005);
+      const size=.0040+grain(ring,j)*.0012;
+      body.oval(...point,size*.6,size,size,s.spots);
     }
   }
-  if (s.throat) (gloss??body).oval(0,headY-.075,headZ+.037,headSize*.73,headSize*.86,headSize*.61,s.throat);
-  if (s.breastBars) {
-    for (let i=0;i<7;i++) {
-      const y=-h*.69+i*h*.18;
-      const depth=l*.47+Math.sqrt(Math.max(0,1-((y-h*.18)/(h*.86))**2))*l*.50;
-      const halfWidth=w*(.44+i*.028);
-      curve(body,[V(-halfWidth,y,depth-.020),V(-halfWidth*.5,y-.004,depth+.006),V(0,y-.006,depth+.010),V(halfWidth*.5,y-.004,depth+.006),V(halfWidth,y,depth-.020)],.006,s.breastBars);
+
+  let neck=null;
+  if (longNeck) {
+    neck=new Parts();
+    let bend=[V(0,neckBase.y+h*.34,neckBase.z+l*.16),V(0,headY*.77,headZ-.060)];
+    if (!flight && ['heron','cormorant','flamingo','stork'].includes(form)) {
+      // A resting neck pushes forward at the breast, then curves back below the head.
+      const rise=headY-neckBase.y;
+      bend=[V(0,neckBase.y+rise*.22,neckBase.z+l*.13),V(0,neckBase.y+rise*.56,neckBase.z+l*.02),V(0,neckBase.y+rise*.86,headZ-headSize*.75)];
     }
+    if (tucked) bend=[V(0,h*.34,l*1.00),V(0,h*.86,l*.66)];
+    if (forwardNeck) bend=[V(0,h*.33,T.MathUtils.lerp(neckBase.z,headZ,.35)),V(0,h*.42,T.MathUtils.lerp(neckBase.z,headZ,.72))];
+    const path=new T.CatmullRomCurve3([neckBase,...bend,V(0,headY-headSize*.10,headZ-headSize*.15)]);
+    const radius=headSize*(form==='flamingo'?.36:form==='heron'?.42:.54);
+    const neckColor=new T.Color(s.neck??belly);
+    const throat=s.throat?new T.Color(s.throat):null;
+    const steps=[0,.16,.36,.60,.82,1];
+    const thickness=[Math.min(h*.72,radius*2.5),radius*1.9,radius*1.35,radius*1.05,radius,radius*1.05];
+    neck.painted(loft(steps.map((t,i)=>{
+      const point=path.getPoint(t).sub(neckBase);
+      return [point.y,point.z,Math.min(thickness[i],w*.80),thickness[i]];
+    }),{rings:detailed?36:20,sides:detailed?24:14,feathers:8,rows:Math.max(5,Math.round(path.getLength()*30)),paint:(color,{t,up:lift,noise})=>{
+      const soft=(noise-.5)*.16;
+      color.copy(shades.back).lerp(shades.belly,smooth(-lift+soft,-.15,.35)).lerp(neckColor,smooth(t+soft,.02,.26));
+      if (throat) color.lerp(throat,smooth(t+soft,.80,.94)*smooth(-lift,.1,.6));
+      color.multiplyScalar(.94+noise*.10);
+    }}));
   }
-  if (s.vent) body.oval(0,-h*.57,-l*.72,w*.49,h*.44,l*.33,s.vent);
+
   const skull = new Parts();
-  skull.oval(0,0,0,headSize*.91,headSize,headSize*1.13,head);
-  if (s.crown) skull.oval(0,headSize*.68,headSize*.40,headSize*.51,headSize*.34,headSize*.51,s.crown);
+  // Crown, face and forehead taper into the base of the bill.
+  skull.painted(loft([[-.06,-1.14,.04,.04],[-.04,-.98,.44,.44],[0,-.62,.76,.74],[.02,-.20,.89,.88],[.01,.18,.86,.86],
+    [-.06,.54,.68,.68],[-.11,.82,.46,.48],[-.15,1.02,.29,.32],[-.16,1.10,.05,.05]]
+    .map(section=>section.map(value=>value*headSize)),
+  {rings:detailed?44:24,sides:detailed?48:26,feathers:12,rows:8,paint:paintHead(s,headSize)}));
+  const eyes=new Parts();
+  const eyeRadius=headSize*(form==='raptor'?.175:longNeck?.165:.155);
   for (const side of [-1,1]) {
-    if (s.cheek) skull.oval(side*headSize*.72,-.023,.019,headSize*.25,headSize*.44,headSize*.69,s.cheek);
-    if (s.eyePatch) skull.oval(side*headSize*.85,.015,.033,headSize*.22,headSize*.32,headSize*.60,s.eyePatch);
-    if (s.wattle) skull.oval(side*headSize*.74,.004,.065,.023,.015,.031,s.wattle);
-    if (s.faceMask) skull.oval(side*headSize*.67,-.010,headSize*.64,headSize*.25,headSize*.36,headSize*.40,s.faceMask);
-    if (s.brow) skull.oval(side*headSize*.76,.043,.037,headSize*.25,.012,.055,s.brow);
-    if (s.faceSpot) skull.oval(side*headSize*.97,.004,-.026,.010,.014,.015,s.faceSpot);
-    skull.oval(side*headSize*.89,.018,.046,.014,.017,.016,s.iris??'#39302b');
-    skull.oval(side*headSize*.99,.019,.050,.010,.012,.011,'#13171b');
-    skull.oval(side*headSize*1.08,.024,.053,.0035,.004,.004,'#f0e5cd');
+    const x=side*headSize*.775,y=headSize*.17,z=headSize*.40;
+    eyes.painted(cornea(side,eyeRadius,s.iris,detailed).translate(x-side*eyeRadius*.20,y,z));
+    if (detailed) {
+      const lid=new T.TorusGeometry(eyeRadius*.985,eyeRadius*.107,8,48);
+      lid.rotateY(side*(Math.PI/2-.38)).translate(x-side*eyeRadius*.12,y,z);
+      eyes.add(lid,tint(s.iris??head,.36));
+    }
+    if (s.wattle) skull.oval(side*headSize*.76,headSize*.05,headSize*.70,headSize*.16,headSize*.15,headSize*.28,s.wattle);
   }
   const modeledBill=createBill(s,headSize);
   if (s.crestStyle==='fan') {
@@ -247,35 +299,44 @@ function createParts(s,flight) {
       skull.rod(V(x*.16,headSize*.68,-.025),V(x,y,z),.0039,tint(s.crest,.80+(i+8)%4*.09));
       skull.oval(x,y,z,.008,.011,.006,s.crest);
     }
-  } else if (s.crestStyle==='sweep') {
-    for (let i=0;i<5;i++) {
-      const x=(i-2)*.012;
-      const z=.043-i*.017;
-      const height=.076+(.025*(1-Math.abs(i-2)/2));
-      const tip=V(x*.53,headSize+height,z-.078);
-      const base=V(x,headSize*.67,z);
-      skull.feather(base,tip,.024,tint(s.crest,.88+i*.035));
-      skull.rod(base,tip,.006,s.crest);
+  } else if (form==='peafowl') {
+    for (let i=0;i<7;i++) {
+      const x=(i-3)*.011;
+      const tip=V(x*1.5,headSize*.9+.088-Math.abs(x)*.5,-.030+Math.abs(x)*.3);
+      skull.rod(V(x*.25,headSize*.80,-.005),tip,.0022,s.crest);
+      skull.oval(tip.x,tip.y,tip.z,.007,.009,.005,s.crest);
     }
   } else if (s.crest) {
-    for (let i=0; i<4; i++) {
-      const x = (i-1.5)*.022;
-      const crestHeight=s.crestHeight??(form==='peafowl'?.109:.061);
-      const tip = V(x*1.35,headSize+crestHeight-Math.abs(x),-.058);
-      skull.rod(V(x*.33,headSize*.67,.005),tip,.009,s.crest);
-      if (form==='peafowl') skull.oval(tip.x,tip.y,tip.z,.013,.013,.010,s.crest);
+    // Overlapping feathers rise from the crown and sweep back to a shared point.
+    const swept=s.crestStyle==='sweep';
+    const height=swept?s.crestHeight??.054:(s.crestHeight??.061)*.72;
+    const back=s.crestBack??(swept?.110:.072);
+    for (let i=0;i<9;i++) {
+      const row=Math.floor(i/3),side=i%3-1;
+      const base=V(side*headSize*.26,headSize*([.60,.82,.82][row]-Math.abs(side)*.06),headSize*(.52-row*.42));
+      const tip=V(side*.005,headSize*.92+height*(1-row*.07),-back-row*.004);
+      const normal=V(side*.75,.75,.45).normalize();
+      skull.painted(vane(along=>({normal,point:base.clone().lerp(tip,along)
+        .add(V(0,Math.sin(along*Math.PI)*height*.16,0))}),.021,tint(s.crest,.88+(i%3)*.06),{outline:pointedVane}));
     }
   }
 
   const tailParts = new Parts();
-  for (let i=-4;i<=4;i++) {
-    const spread = Math.abs(i)/4;
+  const fan=flight?1:.26;
+  const taperedTail=[[0,.48],[.17,.89],[.42,1],[.70,.88],[.86,.68],[.96,.44],[1,.10]];
+  for (let i=-5;i<=5;i++) {
+    const spread = Math.abs(i)/5;
     const fork=s.forkDepth??(s.fork?.45:0);
-    const streamer=s.centralStreamers ? Math.abs(i)===1 : Math.abs(i)===4;
+    const streamer=s.centralStreamers ? Math.abs(i)<=1 : Math.abs(i)===5;
     const stream=streamer?s.streamers??0:0;
-    const distance=tail*(s.tail??1)*(fork?1-fork*(1-spread):1-spread*.22)+stream;
-    const layer=Math.abs(i)*.0023;
-    tailParts.feather(V(i*.009,layer,0),V(i*(fork?.033:.027),-.015+layer,-distance),stream?.013:.024,tint(s.tailColor??wing,.88+spread*.15));
+    const distance=tail*(s.tail??1)*(fork?1-fork*(1-spread):1-spread*(flight?.22:.10))+stream;
+    // The central pair lies on top of a closed tail.
+    const layer=(1-spread)*.007;
+    const reach=s.pointedTail?1-.52*spread**1.55:1;
+    const pigment=spread===1 && s.tailEdge?s.tailEdge:tint(s.tailColor??wing,.88+spread*.15);
+    const tip=V(i*(fork?.028:.023)*fan,-.015+layer-(flight?0:spread*.010),-distance*reach);
+    tailParts.feather(V(i*.006,layer,.02),tip,stream?.012:.023,pigment,
+      {tip:s.tailTip,outline:stream?pointedVane:s.pointedTail?taperedTail:squareVane});
   }
   const train=s.train?new Parts():null;
   if (train) {
@@ -297,13 +358,22 @@ function createParts(s,flight) {
   const knee=V(0,-leg*.53,-.036);
   const ankle=V(0,-leg,0);
   const ankleOffset=ankle.clone().sub(knee);
-  const thickness=leg>.2?.011:.013;
+  const thickness=leg>.2?.0075:.0088;
   thigh.rod(V(0,.039,-.027),knee,thickness*1.23,foot);
+  if (leg<.2) {
+    thigh.oval(0,.012,-.014,.020,.034,.030,tint(belly,.86));
+    const axis=knee.clone().sub(V(0,.01,-.016));
+    const center=knee.clone().addScaledVector(axis,-.58);
+    thigh.add(sphere.clone().scale(.021,axis.length()*.56,.023)
+      .applyQuaternion(q.setFromUnitVectors(up,axis.normalize())).translate(...center),tint(belly,.78));
+  }
   shin.rod(V(0,0,0),ankleOffset,thickness,foot);
+  shin.oval(0,0,0,thickness*1.15,thickness*1.15,thickness*1.15,foot);
   for(let i=-1;i<=1;i++) {
     const knuckle=V(i*.018,-.003,.037);
     toes.rod(V(0,0,0),knuckle,thickness*.71,s.feet??foot);
     toes.rod(knuckle,V(i*.030,-.012,.059),thickness*.51,s.feet??foot);
+    toes.rod(V(i*.030,-.010,.057),V(i*.034,-.014,.070),thickness*.30,'#2b2724');
   }
   if (['puffin','seabird','tern'].includes(form)) {
     const membrane=new T.BufferGeometry();
@@ -316,64 +386,157 @@ function createParts(s,flight) {
   } else {
     toes.rod(V(0,0,0),V(0,-.010,-.038),thickness*.55,s.feet??foot);
   }
-  const limbs={knee,ankleOffset,thigh:thigh.finish(),shin:shin.finish(),toes:toes.finish()};
-
-  function makeWing(side, folded) {
-    const parts = new Parts();
-    const shape = folded ? .45 : 1;
-    const reach = (x,z) => V(side*x*shape,0,z);
-    const sweep = ['swift','tern'].includes(form)?.22:['raptor','condor'].includes(form)?.065:0;
-    const main = folded ? s.folded??wing : wing;
-    parts.oval(side*span*.30*shape,.002,folded?-.072:-.010,span*.40*shape,.043,folded?.128:.103,main);
-    for(let i=0;i<12;i++) {
-      const f = i/11;
-      const tipX = span*(.11+.89*f);
-      const finger=['raptor','condor'].includes(form) && f>.58 && !folded ? (i%3)*.018+.016 : 0;
-      const tipZ = folded ? -.26-.105*f : -.24+.235*(f**1.6)-sweep*f-finger;
-      const patch=!folded && s.flightPatch && f>.32 && f<.73;
-      const color = patch?s.flightPatch:(f>.60 && s.tips)?s.tips:tint(main,.64+(i%3)*.062+f*.18);
-      const layer=V(0,(11-i)*.0024,0);
-      parts.feather(reach(tipX*.56,.047-f*.037).add(layer),reach(tipX,tipZ).add(layer),(.052-finger*.48)*shape,color);
-    }
-    for(let i=0;i<8;i++) {
-      const f = i/7;
-      const x = span*(.08+.58*f);
-      const z = folded?-.068:.020;
-      parts.feather(reach(x,z+.067).add(V(0,.027,0)),reach(x+span*.16,z-.125+f*.055).add(V(0,.027,0)),
-        .039*shape,s.bar && i<6?tint(s.bar,.76+f*.23):tint(main,1.0+(i%2)*.13));
-      if (s.wingSpots && i%2===0) {
-        parts.feather(reach(x+span*.05,z+.045).add(V(0,.036,0)),reach(x+span*.13,z-.064).add(V(0,.036,0)),.022*shape,s.wingSpots);
+  // The inspection perch has a radius of .041 in bird-local coordinates.
+  const grip=new Parts();
+  if (detailed && !flight) {
+    const paired=form==='parrot'||form==='toucan';
+    for(let i=0;i<4;i++) {
+      const rear=i===3 || (paired && i===2);
+      const fan=paired?(i%2-.5)*1.55:rear?0:i-1;
+      const span=(rear?1.05:1.36)-Math.abs(fan)*.12;
+      const path=t=>V(fan*t*.029,Math.cos(t*span)*.046-.046,(rear?-1:1)*Math.sin(t*span)*.046);
+      for(let j=0;j<7;j++) {
+        const start=path(j/7),end=path((j+1)/7);
+        const r=thickness*(.74-j*.043);
+        const shade=tint(s.feet??foot,j%2?.79:.98);
+        grip.rod(start,end,r,shade);
+        grip.oval(...end,r*.91,r*.92,r*.91,shade);
       }
-      if (s.doubleBar && i<6) parts.feather(reach(x,z-.044).add(V(0,.032,0)),reach(x+span*.15,z-.185).add(V(0,.027,0)),.028*shape,s.bar);
+      const nail=path(1.23);
+      grip.rod(path(1),nail,.0033,'#39342c');
+      grip.rod(nail,path(1.45).multiplyScalar(.92),.0019,'#211c19');
     }
+  }
+  const limbs={knee,ankleOffset,thigh:thigh.finish(),shin:shin.finish(),toes:toes.finish(),
+    grip:grip.geometry.length?grip.finish():null};
+
+  // Folded wings lie along the flank, with the flight feathers crossing over the rump.
+  function foldedWing(side) {
+    const parts=new Parts();
+    const main=s.folded??wing;
+    const profile=(z,key)=>{
+      let i=0;
+      while (i<torso.length-2 && torso[i+1][0]<z) i++;
+      const [a,b]=[torso[i],torso[i+1]];
+      return T.MathUtils.lerp(a[key],b[key],T.MathUtils.clamp((z-a[0])/(b[0]-a[0]),0,1));
+    };
+    const plain={fringe:s.fringe,core:s.core};
+    // Shoulder feathers are rooted under the skin so their undersides never show.
+    const lay=(z0,z1,angle0,angle1,lift,width,color,style=plain)=>parts.painted(vane(along=>{
+      const z=T.MathUtils.lerp(z0,z1,along);
+      const angle=T.MathUtils.lerp(angle0,angle1,along);
+      const size=Math.max(.24,profile(z,2));
+      const normal=place(side*Math.sin(angle),Math.cos(angle),0);
+      return {normal,point:place(side*w*size*Math.sin(angle),h*(profile(z,1)+size*Math.cos(angle)),l*z)
+        .addScaledVector(normal,lift*Math.min(1,.15+along*2.4)+along*.003-(z0>.3?.022*Math.max(0,1-along*3.5):0))};
+    },width*w,color,style));
+    const reach=.75+.225*span/l;
+    for (let i=0;i<8;i++) {
+      const f=i/7;
+      const shade=tint(s.tips??main,.66+f*.20);
+      lay(-.18,-reach*(1-f*.24),1.05+f*.52,.72+f*.46,.004+f*.0012,.17,shade);
+    }
+    for (let i=0;i<7;i++) {
+      const f=i/6;
+      lay(.02,-.80+f*.16,.62+f*1.02,.66+f*.72,.0085+(1-f)*.0015,.23,tint(s.stripe && f>s.stripe[1] && f<s.stripe[2]?s.stripe[0]:s.secondaries??main,.86+(i%2)*.09),plain);
+    }
+    // Mantle feathers bridge the back between the two wings.
+    for (const start of [.10,.26,.42,.58]) for (let i=0;i<3;i++) {
+      lay(start,start-.46,.10+i*.20,.10+i*.19,.013+i*.001,.18,tint(back,.90+(i%2)*.10));
+    }
+    const rows=[
+      // Start, end, feather count, outward lift, color.
+      [.26,-.30,8,.012,s.bar && s.broad?tint(s.bar,.96):tint(main,.92)],
+      [.44,-.02,8,.015,tint(s.coverts??main,1.02)],
+      [.56,.18,8,.014,tint(s.coverts??main,1.08)],
+      [.62,.36,8,.011,tint(s.coverts??main,1.02)]
+    ];
+    rows.forEach(([start,end,count,lift,color],row)=>{
+      for (let i=0;i<count;i++) {
+        const f=i/(count-1);
+        const striped=s.stripe && f>s.stripe[1] && f<s.stripe[2];
+        const spotted=s.wingSpots && row===1 && i%2===0;
+        lay(start-Math.abs(f-.45)*.14,end+(grain(row,i)-.5)*.061,.60+f*1.04,.56+f*1.10,lift+grain(i,row)*.0016,.19-row*.012,striped?s.stripe[0]:spotted?s.wingSpots:color,s.bar && !s.broad && f<=(s.barReach??1) && (row===(s.barRow??0) || (s.doubleBar && row<2))?{...plain,tip:s.bar}:plain);
+      }
+    });
     return parts.finish();
   }
 
-  return {w,h,l,leg,headY,headZ,bill:modeledBill,neckBase,neck:longNeck?neck.finish():null,body:body.finish(),skull:skull.finish(),tail:tailParts.finish(),limbs,train:train?.finish(),gloss:gloss?.finish(),
-    wings:[makeWing(-1,false),makeWing(1,false)], folded:[makeWing(-1,true),makeWing(1,true)]};
+  // The hand is a separate part so the wing can fold at the wrist.
+  const wrist=span*.46;
+  const wristDepth=.026;
+  function openWing(side) {
+    const arm=new Parts(),hand=new Parts();
+    const plain={fringe:s.fringe,core:s.core};
+    const reach = (x,z,y=0,outer=false) => V(side*(outer?x-wrist:x),y,outer?z-wristDepth:z);
+    const fingered=['raptor','condor'].includes(form);
+    const sweep = ['swift','tern'].includes(form)?.22:fingered?.065:0;
+    arm.oval(side*span*.19,.004,.012,span*.29,.017,.050,wing);
+    hand.oval(side*span*.09,.003,.010-wristDepth,span*.15,.012,.034,wing);
+    for(let i=0;i<20;i++) {
+      const f = i/19;
+      const tipX = span*(.11+.89*f);
+      const finger=fingered && f>.58 ? (i%3)*.018+.016 : 0;
+      const tipZ = -.24+.235*(f**1.6)-sweep*f-finger;
+      const patch=s.flightPatch && f>.32 && f<.73;
+      const color = patch?s.flightPatch:(f>.60 && s.tips)?s.tips:tint(wing,.68+(i%2)*.05+f*.18);
+      const layer=(19-i)*.0012;
+      const outer=tipX>wrist*1.06;
+      const base=outer?wrist+(tipX-wrist)*.42:tipX*.76;
+      (outer?hand:arm).feather(reach(base,.047-f*.037,layer,outer),reach(tipX,tipZ,layer,outer),.036-finger*.30,color);
+    }
+    const rows=[
+      // Leading edge, trailing edge, height, color.
+      [.040,-.105,.024,s.bar && s.broad?tint(s.bar,.92):tint(wing,.94)],
+      [.050,-.050,.028,tint(s.coverts??wing,1.04)],
+      [.058,-.002,.031,tint(s.coverts??wing,1.10)]
+    ];
+    rows.forEach(([front,rear,height,color],row)=>{
+      for (let i=0;i<13;i++) {
+        const f=i/12;
+        const x=span*(.05+.62*f);
+        const taper=1-f*.42;
+        const spotted=s.wingSpots && row===1 && i%2===0;
+        const bar=row===0 && f>.80?tint(wing,.98):color;
+        const style=s.bar && !s.broad && f<.80 && (row===0 || (row===1 && s.doubleBar))?{...plain,tip:s.bar}:plain;
+        const outer=x>wrist-span*.02;
+        (outer?hand:arm).feather(reach(x,front-f*.020,height,outer),reach(x+span*.09,(rear-f*.010)*taper,height-.004,outer),.034*taper,s.stripe && row===1 && f<.85?s.stripe[0]:spotted?s.wingSpots:bar,style);
+      }
+    });
+    return {arm:arm.finish(),hand:hand.finish()};
+  }
+
+  return {wrist:V(wrist,0,wristDepth),restLean,w,h,l,leg,lean,place,headY,headZ,bill:modeledBill,neckBase,neck:neck?.finish()??null,body:body.finish(),skull:skull.finish(),
+    eyes:eyes.finish(),tail:tailParts.finish(),limbs,train:train?.finish(),gloss:gloss?.finish(),
+    wings:[openWing(-1),openWing(1)], folded:[foldedWing(-1),foldedWing(1)]};
 }
 
-export function makeBird(spec, {flight=true, cinematicScale=1, spread=false}={}) {
+export function makeBird(spec, {flight=true, cinematicScale=1, spread=false, detailed=true}={}) {
   if (!modelCache.has(spec)) modelCache.set(spec,new Map());
   const models=modelCache.get(spec);
-  const anatomy=flight && (longNeckForms.has(spec.form) || spec.form==='puffin');
-  if (!models.has(anatomy)) models.set(anatomy,createParts(spec,anatomy));
-  const model=models.get(anatomy);
+  const variant=(flight?'flight':'rest')+(detailed?'':'-light');
+  if (!models.has(variant)) models.set(variant,createParts(spec,flight,detailed));
+  const model=models.get(variant);
+  const { bare, body, eye, feather, iridescent }=materials;
   const root = new T.Group();
   root.name = spec.id;
-  const attach = (name, geometry, x=0,y=0,z=0,finish=material,parent=root) => {
+  const torso=new T.Group();
+  torso.name='Torso';
+  root.add(torso);
+  const attach = (name, geometry, x=0,y=0,z=0,finish=bare,parent=torso) => {
     const mesh = new T.Mesh(geometry,finish);
     mesh.name = name;
     mesh.position.set(x,y,z);
     parent.add(mesh);
     return mesh;
   };
-  attach('Body', model.body);
-  const neck=model.neck?attach('Neck',model.neck,...model.neckBase):null;
-  const head = attach('Head',model.skull,0,model.headY-(neck?model.neckBase.y:0),model.headZ-(neck?model.neckBase.z:0),material,neck??root);
-  attach('Bill',model.bill,0,0,0,material,head);
-  const tail = attach('Tail',model.tail,0,.016,-model.l*.77);
-  const train=model.train?attach('Train',model.train,0,.012,-model.l*.73):null;
+  attach('Body', model.body,0,0,0,body);
+  const neck=model.neck?attach('Neck',model.neck,...model.neckBase,body):null;
+  const head = attach('Head',model.skull,0,model.headY-(neck?model.neckBase.y:0),model.headZ-(neck?model.neckBase.z:0),body,neck??torso);
+  attach('Bill',model.bill,0,0,0,bare,head);
+  attach('Eyes',model.eyes,0,0,0,eye,head);
+  const tail = attach('Tail',model.tail,...model.place(0,model.h*.16,-model.l*.80),feather);
+  const train=model.train?attach('Train',model.train,...model.place(0,model.h*.24,-model.l*.73),feather):null;
   if (train) train.scale.x=.25;
   if (model.gloss) attach('NeckSheen',model.gloss,0,0,0,iridescent);
   const legs=new T.Group();
@@ -384,17 +547,22 @@ export function makeBird(spec, {flight=true, cinematicScale=1, spread=false}={})
   root.add(legs);
   const limbs=[-1,1].map(side=>{
     const name=side===-1?'Left':'Right';
-    const hip=attach(name+'Thigh',model.limbs.thigh,side*model.w*.46,0,0,material,legs);
-    const knee=attach(name+'Shin',model.limbs.shin,...model.limbs.knee,material,hip);
-    const foot=attach(name+'Foot',model.limbs.toes,...model.limbs.ankleOffset,material,knee);
-    return {hip,knee,foot};
+    const hip=attach(name+'Thigh',model.limbs.thigh,side*model.w*.46,0,0,bare,legs);
+    const knee=attach(name+'Shin',model.limbs.shin,...model.limbs.knee,bare,hip);
+    const foot=attach(name+'Foot',model.limbs.toes,...model.limbs.ankleOffset,bare,knee);
+    return {hip,knee,foot,grip:model.limbs.grip};
   });
+  const hands=[];
   const wings = (flight||spread?model.wings:model.folded).map((geometry,i) => {
     const side = i*2-1;
-    const mesh = attach(i===0?'LeftWing':'RightWing',geometry,side*model.w*.60,model.h*.40,.035);
-    if (!flight) {
-      mesh.rotation.z=side*(spread?.26:-.93);
-      mesh.rotation.y=side*(spread?-.14:.47);
+    const name=i===0?'LeftWing':'RightWing';
+    // Folded wings are already shaped to the torso, so they share its origin.
+    if (!flight && !spread) return attach(name,geometry,0,0,0,feather);
+    const mesh=attach(name,geometry.arm,...model.place(side*model.w*.60,model.h*.40,flight?.035:model.l*.40),feather);
+    hands.push(attach(i===0?'LeftHand':'RightHand',geometry.hand,side*model.wrist.x,model.wrist.y,model.wrist.z,feather,mesh));
+    if (spread) {
+      mesh.rotation.z=side*.26;
+      mesh.rotation.y=side*-.14;
     }
     return mesh;
   });
@@ -404,7 +572,8 @@ export function makeBird(spec, {flight=true, cinematicScale=1, spread=false}={})
   root.userData.species = spec.name;
   root.userData.scientificName = spec.scientific;
   root.userData.continent = spec.continent;
-  const bird={root,head,neck,tail,legs,limbs,legMount,tuckMount,train,wings,spec,flight,spread,
+  const bird={root,head,neck,tail,legs,limbs,legMount,tuckMount,train,torso,wings,hands,spec,flight,spread,
+    lean:model.restLean,beat:beats[spec.form]??beatDefaults,heave:0,tailRest:-model.lean*(model.lean>.65?1:.80),
     trailingLegs:trailingLegForms.has(spec.form)};
   if (flight) poseFlightLegs(bird,0);
   return bird;
@@ -431,11 +600,11 @@ export function poseBird(bird,time,phase=0,power=1,landing=0,activity={}) {
     const idle = time*Math.PI/6;
     bird.head.rotation.y = Math.sin(idle*3+phase)*.12 + Math.sin(idle+phase)*.12;
     bird.head.rotation.x = Math.sin(idle*4+phase)*.06;
-    bird.tail.rotation.x = (bird.spec.tailLift??.08)+Math.sin(idle*2+phase)*.05;
+    bird.tail.rotation.x = bird.tailRest+(bird.spec.tailLift??.08)+Math.sin(idle*2+phase)*.05;
     if (bird.spec.tailFlick) bird.tail.rotation.x+=Math.max(0,Math.sin(idle*9+phase))**5*bird.spec.tailFlick;
     if (bird.train) {
       const display=activity.display??Math.max(0,Math.sin(idle))**6;
-      bird.train.rotation.x=.06+display*1.26;
+      bird.train.rotation.x=-.12+display*1.44;
       bird.train.scale.x=.25+display*.75;
     }
     if (bird.spec.ground==='wag') bird.tail.rotation.x+=Math.sin(idle*17+phase)*.24;
@@ -451,15 +620,52 @@ export function poseBird(bird,time,phase=0,power=1,landing=0,activity={}) {
     }
     return;
   }
-  const flap = Math.sin(time*forms[bird.spec.form][6]*Math.PI*2+phase);
-  bird.wings.forEach((mesh,i) => {
+  poseFlight(bird,time*forms[bird.spec.form][6]*Math.PI*2+phase,power,landing,activity.tuck??0);
+}
+
+function poseFlight(bird,cycle,power,landing,tuck) {
+  const beat=bird.beat;
+  // Slowing the phase near the bottom makes the downstroke longer than the upstroke.
+  const phase=cycle+beat.down*Math.sin(cycle);
+  const flap=Math.sin(phase);
+  const raising=Math.cos(phase);
+  const flare=4*landing*(1-landing);
+  // Open wings close against the body in a bound and just before touchdown.
+  const close=Math.max(tuck,T.MathUtils.smoothstep(landing,.82,1));
+  const open=1-close;
+  // The wrist starts to flex at the bottom of the stroke and is straight again at the top.
+  const fold=(.5+.5*Math.cos(phase+.35))**2*power*beat.flex;
+  const press=Math.max(0,-raising)*power;
+  const glide=Math.max(0,1-power);
+  const hovering=beat.hover?1-landing:0;
+  const pitch=hovering*.72+bird.lean*landing+flare*.30;
+  bird.torso.rotation.x=-pitch;
+
+  bird.wings.forEach((arm,i)=>{
     const side=i*2-1;
-    mesh.rotation.z = side * (.08 + flap*.88*power + landing*.23);
-    mesh.rotation.y = side * (.035 + Math.cos(time*forms[bird.spec.form][6]*Math.PI*2+phase)*.14*power);
+    const hand=bird.hands[i];
+    if (beat.hover) {
+      // Hummingbirds sweep a nearly rigid wing fore and aft and flip it at each end.
+      stroke.set(-raising*.55*power*open,side*(-flap*beat.amp*power*open+close*1.05),side*(.10*open+Math.cos(phase*2)*.10*power));
+      arm.quaternion.setFromEuler(stroke).premultiply(q.setFromAxisAngle(sideways,pitch*open));
+      hand.rotation.set(0,side*(fold*.3+close*1.15),0);
+      return;
+    }
+    arm.rotation.set(
+      (press*.75-Math.max(0,raising)*power*.55)*beat.twist*open-flare*.22,
+      side*((beat.sweep-fold*.30-flare*.16)*open+close*1.02),
+      side*((beat.lift+flap*beat.amp*power+landing*.23)*open+close*.10));
+    hand.rotation.set(0,
+      side*((beat.sweep*.8+fold*.92+glide*beat.flex*.16)*open+close*1.30),
+      side*((press*.17-fold*.52+glide*beat.tips)*open-close*.06));
   });
-  bird.head.rotation.x = -.10 + flap*.035*power;
-  bird.tail.rotation.x = -.13 + flap*.12*power + landing*.28;
+  // The head stays level while the body tilts under it.
+  const level=bird.neck?.55:0;
+  bird.head.rotation.x = -.10*(1-landing) + flap*.035*power + pitch*(1-level);
+  bird.tail.rotation.x = -.13 + flap*.12*power*beat.amp + landing*.28 - flare*.20 + hovering*.18;
   poseFlightLegs(bird,landing);
-  if (bird.neck) bird.neck.rotation.x=flap*.038*power-landing*.13;
+  if (bird.neck) bird.neck.rotation.x=flap*.038*power-landing*.13+pitch*level;
   if (bird.train) bird.train.rotation.x=-.09;
+  // The body rises while the wings push down. Slow wingbeats move it further.
+  bird.heave=-Math.sin(phase-.5)*power*open*beat.amp*.13/forms[bird.spec.form][6];
 }

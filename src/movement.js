@@ -3,12 +3,19 @@ import { Curve, MathUtils, Vector3 } from 'three';
 const tau=Math.PI*2;
 const offset=new Vector3();
 
+// Each cycle starts at the perch, so count from touchdown or the last return to it.
+function groundTime(bird,time,stagger) {
+  return time-Math.max(bird.since,bird.settledAt)-bird.delay*stagger;
+}
+
 export function groundMotion(bird, time, position, action) {
   const gait=bird.spec.ground;
   if (!gait || !['ground','wade'].includes(bird.perch.type)) return;
   if (bird.perch.type==='wade') return wadingMotion(bird,time,position,action);
 
-  const age=(time+bird.delay*.43)%6;
+  const elapsed=groundTime(bird,time,.43);
+  if (elapsed<0) return;
+  const age=elapsed%6;
   const progress=age%1.9/1.9;
   const sprint=gait==='dash';
   const moving=age<3.8 && (!sprint || progress<.44);
@@ -38,7 +45,9 @@ function wadingMotion(bird,time,position,action) {
     filter:{rate:.71,length:.31,angle:2.28,walk:.68}
   }[gait];
   if (!profile) return;
-  const age=(time*profile.rate+bird.delay*.30)%6;
+  const elapsed=groundTime(bird,time,.30);
+  if (elapsed<0) return;
+  const age=elapsed*profile.rate%6;
   const outward=age<3;
   const phase=(age%3)/3;
   const progress=Math.min(1,phase/profile.walk);
@@ -168,6 +177,16 @@ export function cormorantSwim(bird,t,out,action) {
   action.swimming=true;
   action.submerged=out.y<-.13;
   action.neck=dip*.85;
+}
+
+// Small songbirds flap in bursts, then close their wings and drop a little.
+const boundPeriod=1.05;
+export function bounding(bird,time,action) {
+  action.tuck=0;
+  if (bird.spec.form!=='songbird') return 0;
+  const cycle=(time+bird.phase)%boundPeriod/boundPeriod;
+  action.tuck=MathUtils.smoothstep(cycle,.64,.76)*(1-MathUtils.smoothstep(cycle,.88,1));
+  return Math.cos((cycle-.72)*tau)*.08;
 }
 
 export function wingPower(bird,time) {

@@ -1,4 +1,5 @@
 import { worldSpecies } from './world-species.js';
+import { traits } from './species-traits.js';
 
 const asianSpecies = [
   // ID, common name, scientific name, habitat, morphology, length (cm), field mark, plumage, special markings
@@ -17,12 +18,12 @@ const asianSpecies = [
   ['jungle-babbler', 'Jungle Babbler', 'Argya striata', 'Woodland', 'songbird', 25, 'Earth-brown plumage, pale eye and a long tail.', ['#8b7a63','#968b77','#b8a78a','#76614b','#d3ad55','#a27452'], { cruiseSpeed:3.2, tail:1.35, iris:'#e3d6a0', scruff:'#b1a38f', ground:'hop', formation:.38, flightStyle:'cover', air:.20, preferred:['ground','ground','low'] }],
   ['asian-koel', 'Asian Koel', 'Eudynamys scolopaceus', 'Woodland', 'crow', 43, 'The male has glossy dark plumage, a red eye and a pale bill.', ['#262b36','#252a35','#2d3039','#242832','#a7b098','#626d68'], { cruiseSpeed:5.7, iris:'#cb4442', tail:1.4, bulk:.71, headSize:.076, excursion:'canopy', air:.26, preferred:['tree'] }],
   ['black-drongo', 'Black Drongo', 'Dicrurus macrocercus', 'Woodland', 'songbird', 28, 'Glossy black silhouette with a deeply forked tail.', ['#262b34','#20232c','#303843','#272d3a','#26252a','#363943'], { cruiseSpeed:6.2, fork:true, tail:1.8, iris:'#9c4c43', excursion:'sally', air:.31, preferred:['exposed','tree'] }],
-  ['oriental-magpie-robin', 'Oriental Magpie-Robin', 'Copsychus saularis', 'Woodland', 'songbird', 20, 'A black-and-white male with a bold white wing stripe.', ['#252b35','#222631','#ece8dd','#292f3b','#28282b','#454348'], { cruiseSpeed:3.7, bar:'#f5efe1', tail:1.5, tailLift:.27, tailFlick:.20, ground:'hop', flightStyle:'cover', air:.25, preferred:['ground','low','ground'] }],
+  ['oriental-magpie-robin', 'Oriental Magpie-Robin', 'Copsychus saularis', 'Woodland', 'songbird', 20, 'A black-and-white male with a bold white wing stripe.', ['#252b35','#222631','#ece8dd','#292f3b','#28282b','#454348'], { cruiseSpeed:3.7, broad:true, bar:'#f5efe1', tail:1.5, tailLift:.27, tailFlick:.20, ground:'hop', flightStyle:'cover', air:.25, preferred:['ground','low','ground'] }],
   ['purple-sunbird', 'Purple Sunbird', 'Cinnyris asiaticus', 'Woodland', 'sunbird', 10, 'The breeding male shimmers blue-violet with a curved bill.', ['#493d69','#453e67','#403451','#292940','#332d38','#515060'], { cruiseSpeed:4.1, throat:'#394b84', iridescence:true, bulk:.79, headSize:.074, excursion:'flower', air:.31, preferred:['flower','low'] }],
   ['indian-robin', 'Indian Robin', 'Copsychus fulicatus', 'Woodland', 'songbird', 17, 'Dark upperparts, raised tail and rust-red vent.', ['#433734','#29272b','#494043','#353235','#322e32','#4b4342'], { cruiseSpeed:3.5, tail:1.3, vent:'#a45432', bar:'#ded4c6', tailLift:.58, tailFlick:.17, ground:'hop', flightStyle:'cover', air:.24, preferred:['ground'] }],
   ['greater-coucal', 'Greater Coucal', 'Centropus sinensis', 'Woodland', 'crow', 48, 'Chestnut wings, black body and a long graduated tail.', ['#30303a','#262832','#353242','#9e523b','#2a292f','#4b4245'], { cruiseSpeed:3.4, iris:'#b8463e', tail:1.55, ground:'walk', footStride:1.05, excursion:'cover', air:.17, preferred:['ground','ground','low'] }],
   ['coppersmith-barbet', 'Coppersmith Barbet', 'Psilopogon haemacephalus', 'Woodland', 'songbird', 17, 'Green body, red forehead and a yellow throat.', ['#678347','#8a9a41','#a2ab58','#4d7040','#505050','#867c60'], { cruiseSpeed:4.2, cheek:'#dad259', crown:'#bd443f', throat:'#d9bb45', headSize:.109, excursion:'canopy', air:.20, preferred:['tree'] }],
-  ['indian-roller', 'Indian Roller', 'Coracias benghalensis', 'Woodland', 'crow', 31, 'Turquoise crown and electric blue flight feathers.', ['#8b746d','#65a8a3','#9b7b76','#3c6f9e','#3a3838','#be8a5f'], { cruiseSpeed:5.8, bar:'#69bdd2', flightPatch:'#568fe3', tailColor:'#496b9c', excursion:'pounce', air:.30, preferred:['exposed','tree'] }],
+  ['indian-roller', 'Indian Roller', 'Coracias benghalensis', 'Woodland', 'crow', 31, 'Turquoise crown and electric blue flight feathers.', ['#8b746d','#65a8a3','#9b7b76','#3c6f9e','#3a3838','#be8a5f'], { cruiseSpeed:5.8, broad:true, bar:'#69bdd2', flightPatch:'#568fe3', tailColor:'#496b9c', excursion:'pounce', air:.30, preferred:['exposed','tree'] }],
   ['indian-peafowl', 'Indian Peafowl', 'Pavo cristatus', 'Woodland', 'peafowl', 115, 'The male has a blue neck, upright crest and long eyespot train.', ['#566e38','#316691','#32679d','#9d5d39','#ad9e82','#80706c'], { cruiseSpeed:4.3, crest:'#426c88', neck:'#2d6d9e', train:true, cheek:'#dfddcd', ground:'walk', footStride:1.35, flightStyle:'roost', air:.13, preferred:['ground','ground','ground','tree'] }],
   ['asian-palm-swift', 'Asian Palm Swift', 'Cypsiurus balasiensis', 'Sky', 'swift', 13, 'Narrow swept wings and a long forked tail.', ['#6f675f','#797167','#a49787','#595452','#3e3838','#635754'], { cruiseSpeed:9.6, fork:true, preferred:['palm'], flightStyle:'swift', air:.94 }],
   ['barn-swallow', 'Barn Swallow', 'Hirundo rustica', 'Sky', 'swift', 18, 'Blue-black back, rust throat and trailing tail streamers.', ['#394858','#37485b','#e3cbb3','#344354','#34313a','#55484a'], { cruiseSpeed:9.1, fork:true, streamers:.24, throat:'#ad593f', preferred:['exposed','wall'], flightStyle:'swallow', air:.86 }],
@@ -47,7 +48,7 @@ export const continents=Object.keys(regionalSpecies);
 export const species = Object.fromEntries(Object.entries(regionalSpecies).flatMap(([continent,definitions]) =>
   definitions.map(([id,name,scientific,habitat,form,length,detail,colors,marks]) => [
     id,{id,name,scientific,continent,habitat,form,length,detail,colors,
-      preferred:['tree','wall','ground'],air:.5,...marks}
+      preferred:['tree','wall','ground'],air:.5,...marks,...traits[id]}
   ])));
 export const habitats = ['Urban', 'Woodland', 'Sky', 'Water'];
 

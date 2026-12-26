@@ -8,7 +8,8 @@ import { Flock } from '../src/flock.js';
 import { continents, filterSpecies, species, worldwideFlock } from '../src/species.js';
 import { makeWorld } from '../src/world.js';
 
-const {perches}=makeWorld(new T.Scene());
+const scenery=new T.Scene();
+const {perches}=makeWorld(scenery);
 const catalog=Object.values(species);
 
 globalThis.FileReader ??= class {
@@ -57,8 +58,22 @@ test('all catalog species have finite geometry and seamless export poses',async(
       const shin=json.nodes.find(node=>node.name==='LeftShin');
       assert.ok(shin.rotation && Math.abs(shin.rotation[0])>.1,spec.id);
     }
+    if (flight) for (const joint of ['LeftWing','RightWing','LeftHand','RightHand']) {
+      assert.ok(tracks.some(([name,path])=>name===joint && path==='rotation'),spec.id+' '+joint);
+    }
     if (flight && bird.neck) assert.ok(tracks.some(([name])=>name==='Neck'));
     if (!flight && bird.train) assert.ok(tracks.some(([name,path])=>name==='Train' && path==='scale'));
+  }
+});
+
+test('lighter habitat models have finite geometry',()=>{
+  for (const spec of catalog) for (const flight of [false,true]) {
+    makeBird(spec,{flight,detailed:false}).root.traverse(({geometry,name})=>{
+      if (!geometry) return;
+      for (const attribute of ['position','normal','color']) {
+        assert.ok(geometry.attributes[attribute].array.every(Number.isFinite),spec.id+' '+name+' '+attribute);
+      }
+    });
   }
 });
 
@@ -290,5 +305,130 @@ test('flock commands can reverse an unfinished landing or takeoff',()=>{
     assert.ok(bird.loop.position.distanceTo(previous)<1e-9);
     advance(flock,3);
     assert.equal(bird.state,second==='flight'?'flight':'perched');
+  }
+});
+
+test('ground and wading birds never jump at touchdown or when natural motion stops and resumes',()=>{
+  for (const spec of catalog.filter(bird=>bird.ground)) {
+    const flock=simulate(spec.id,48);
+    const previous=flock.birds.map(bird=>({position:bird.loop.position.clone(),state:bird.state}));
+    const run=(behavior,seconds)=>{
+      flock.behavior=behavior;
+      for (let i=0;i<seconds*60;i++) {
+        flock.update(1/60);
+        flock.birds.forEach((bird,index)=>{
+          const before=previous[index];
+          const {x,z}=bird.loop.position;
+          const moved=Math.hypot(x-before.position.x,z-before.position.z);
+          if (before.state==='perched') assert.ok(moved<.05,spec.id+' '+behavior+' '+bird.state+' moved '+moved);
+          before.position.copy(bird.loop.position);
+          before.state=bird.state;
+        });
+      }
+    };
+    run('natural',40);
+    // Short holds interrupt the walk at different points, including before it has settled.
+    for (const hold of [.1,.4,2,.2,1]) {
+      run('perch',hold);
+      run('natural',1.7);
+    }
+    run('perch',6);
+    flock.birds.forEach(bird=>assert.ok(bird.loop.position.distanceTo(bird.land)<1e-3,spec.id+' settles on its perch'));
+  }
+});
+
+test('every model has finite geometry and ground birds keep their tails above the ground',()=>{
+  for (const spec of Object.values(species)) {
+    for (const flight of [true,false]) {
+      makeBird(spec,{flight}).root.traverse(object=>{
+        if (object.isMesh) assert.ok(object.geometry.attributes.position.array.every(Number.isFinite),`${spec.id} ${object.name}`);
+      });
+    }
+    if (!spec.ground) continue;
+    const bird=makeBird(spec,{flight:false});
+    for (let time=0;time<12;time+=.25) {
+      poseBird(bird,time);
+      bird.root.updateMatrixWorld(true);
+      const lowest=new T.Box3().setFromObject(bird.tail,true).min.y+bird.root.userData.groundClearance;
+      assert.ok(lowest>0,`${spec.id} tail is ${lowest} m from the ground`);
+    }
+  }
+});
+
+test('wrists fold on the upstroke and stay open on the downstroke',()=>{
+  const reach=bird=>{
+    bird.root.updateMatrixWorld(true);
+    const box=new T.Box3().setFromObject(bird.hands[1],true);
+    const shoulder=bird.wings[1].getWorldPosition(new T.Vector3());
+    return new T.Vector2(box.max.x-shoulder.x,Math.max(Math.abs(box.max.y-shoulder.y),Math.abs(box.min.y-shoulder.y))).length();
+  };
+  for (const spec of catalog) {
+    const bird=makeBird(spec);
+    // Puffins, swifts and hummingbirds beat nearly stiff wings.
+    if (bird.beat.flex<.3) continue;
+    const beat=wingbeatDuration(spec);
+    poseBird(bird,0);
+    const upstroke=reach(bird);
+    poseBird(bird,beat/2);
+    assert.ok(upstroke<reach(bird)*.98,spec.id);
+  }
+});
+
+test('wings and body move without snapping through glides, bounds and interrupted landings',()=>{
+  const step=1/240;
+  for (const id of ['black-kite','andean-condor','shikra','barn-swallow','house-sparrow','rock-pigeon','little-egret','green-bee-eater']) {
+    const flock=simulate(id,4);
+    const limit=wingbeatDuration(species[id]);
+    const poses=new Map();
+    for (let i=0;i<240*24;i++) {
+      if (i>240*12 && i%200===0) flock.behavior=flock.behavior==='perch'?'flight':'perch';
+      flock.update(step);
+      for (const bird of flock.birds) {
+        const {root,torso,wings,hands}=bird.flying;
+        const joints=[torso,wings[1],hands[1]];
+        const last=poses.get(bird);
+        if (last && root.visible) joints.forEach((joint,n)=>{
+          const speed=joint.quaternion.angleTo(last[n])/step;
+          assert.ok(speed<12/limit+20,`${id} ${joint.name} turns at ${speed} rad/s while ${bird.state}`);
+        });
+        if (root.visible) poses.set(bird,joints.map(joint=>joint.quaternion.clone()));
+        else poses.delete(bird);
+      }
+    }
+  }
+});
+
+test('every solid perch has scenery directly under the feet',()=>{
+  const reach=.06;
+  const meshes=[];
+  scenery.updateMatrixWorld(true);
+  scenery.traverse(object=>{if (object.isMesh && object.castShadow || object.receiveShadow && !object.isInstancedMesh) meshes.push(object);});
+  const ray=new T.Raycaster();
+  // Index triangles by column so 400 rays stay quick.
+  const cells=new Map();
+  const corners=[new T.Vector3(),new T.Vector3(),new T.Vector3()];
+  for (const mesh of meshes) {
+    const {position}=mesh.geometry.attributes,index=mesh.geometry.index;
+    const total=index?index.count:position.count;
+    for (let i=0;i<total;i+=3) {
+      corners.forEach((corner,n)=>corner.fromBufferAttribute(position,index?index.getX(i+n):i+n));
+      const [ax,bx]=[Math.min(...corners.map(c=>c.x)),Math.max(...corners.map(c=>c.x))].map(Math.floor);
+      const [az,bz]=[Math.min(...corners.map(c=>c.z)),Math.max(...corners.map(c=>c.z))].map(Math.floor);
+      if (bx-ax>4 || bz-az>4) continue;
+      const triangle=corners.map(c=>c.clone());
+      for (let x=ax;x<=bx;x++) for (let z=az;z<=bz;z++) {
+        const key=x+','+z;
+        if (!cells.has(key)) cells.set(key,[]);
+        cells.get(key).push(triangle);
+      }
+    }
+  }
+  const hit=new T.Vector3();
+  for (const {type,position:p} of perches) {
+    if (['palm','flower','low','shore'].includes(type)) continue;
+    ray.set(p.clone().add(new T.Vector3(.004,reach,.003)),new T.Vector3(0,-1,0));
+    const found=(cells.get(Math.floor(p.x)+','+Math.floor(p.z))??[]).some(triangle=>
+      ray.ray.intersectTriangle(...triangle,false,hit) && Math.abs(hit.y-p.y)<=reach);
+    assert.ok(found,`${type} perch at ${p.toArray().map(n=>n.toFixed(2))} has nothing under it`);
   }
 });

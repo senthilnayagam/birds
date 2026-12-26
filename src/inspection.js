@@ -21,14 +21,14 @@ export function prepareInspection(bird, time=0) {
 }
 
 export function fitInspectionCamera(camera, bounds, target, reset=false) {
-  const direction=reset?new Vector3(1.4,.51,1.65):camera.position.clone().sub(target);
+  const direction=reset?new Vector3(2.1,.33,1.01):camera.position.clone().sub(target);
   const previousDistance=direction.length();
-  if (!previousDistance) direction.set(1.4,.51,1.65);
+  if (!previousDistance) direction.set(2.1,.33,1.01);
   direction.normalize();
   const radius=bounds.getSize(new Vector3()).length()/2;
   const vertical=MathUtils.degToRad(camera.getEffectiveFOV())/2;
   const horizontal=Math.atan(Math.tan(vertical)*camera.aspect);
-  const distance=Math.max(.83,radius/Math.sin(Math.min(vertical,horizontal))*1.1);
+  const distance=Math.max(.83,radius/Math.sin(Math.min(vertical,horizontal))*1.02);
   bounds.getCenter(target);
   camera.position.copy(target).addScaledVector(direction,reset?distance:Math.max(distance,previousDistance));
   camera.lookAt(target);

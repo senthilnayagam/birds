@@ -1,11 +1,15 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { perchBranch, stoneLedge } from './portrait.js';
 import { species, habitats, continents, filterSpecies, worldwideFlock } from './species.js';
 import { makeBird, poseBird } from './bird.js';
 import { makeWorld } from './world.js';
 import { Flock } from './flock.js';
 import { BirdAudio } from './bird-audio.js';
 import { prepareInspection, fitInspectionCamera } from './inspection.js';
+import { recordCanvas, videoFormat, videoSize } from './video.js';
+import { Quality } from './quality.js';
 import './style.css';
 
 const byId=id=>document.getElementById(id);
@@ -17,16 +21,31 @@ let filter='All';
 const priorityAsia=['house-crow','rose-ringed-parakeet','common-myna','rock-pigeon','spotted-dove','black-drongo',
   'red-vented-bulbul','white-throated-kingfisher','little-egret','black-kite','house-sparrow','yellow-billed-babbler'];
 const asiaRoster=[...new Set([...priorityAsia.map(id=>species[id]),...filterSpecies({continent:'Asia'})])];
+const mobile=matchMedia('(max-width:735px), (pointer:coarse)').matches;
+const quality={bird:new Quality(mobile),habitat:new Quality(mobile)};
+byId('quality').value=quality.habitat.mode;
+if(mobile) byId('reflection').checked=false;
 const viewport=byId('viewport');
 const scene=new T.Scene();
 const inspectScene=new T.Scene();
 inspectScene.background=new T.Color('#a9b6a4');
-inspectScene.add(new T.HemisphereLight('#e8f1ff','#7b7062',2.05));
+inspectScene.add(new T.HemisphereLight('#e8f1ff','#7b7062',1.48));
 const key=new T.DirectionalLight('#fff0ce',2.8);
-key.position.set(2,4,3);
-const rim=new T.DirectionalLight('#d9e7ff',1.1);
+key.position.set(3,4,1.2);
+const rim=new T.DirectionalLight('#ffedc9',2.15);
 rim.position.set(-4,2,-3);
 inspectScene.add(key,rim);
+key.castShadow=true;
+key.shadow.mapSize.set(2048,2048);
+key.shadow.normalBias=.004;
+key.shadow.radius=5;
+Object.assign(key.shadow.camera,{left:-1.1,right:1.1,top:1.1,bottom:-1.1,near:2,far:9});
+const floor=stoneLedge();
+inspectScene.add(floor);
+const branch=perchBranch();
+const studioColor=inspectScene.background;
+let forest;
+inspectScene.add(branch);
 const world=makeWorld(scene);
 const flock=new Flock(world.perches);
 scene.add(flock.root);
@@ -35,9 +54,13 @@ let inspectionBounds;
 let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let last=0;
 let previewTime=0;
+// Small parts such as eyes and claws add little to a shadow.
+const shadowParts=/Body|Head|Neck|Wing|Hand|Tail|Train/;
 let renderer;
 let controls;
+let recording=null;
 const camera=new T.PerspectiveCamera(43,1,.06,205);
+camera.layers.enable(1);
 const birdAudio=new BirdAudio(()=>({inspection:view==='bird'?selected:null,birds:flock.birds,camera}),()=>{
   soundStatus.textContent='Bird sounds were interrupted. Turn sound on to try again.';
   soundStatus.hidden=false;
@@ -61,26 +84,58 @@ function initRenderer() {
     error.hidden=false;
     return;
   }
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1;
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=T.PCFShadowMap;
+  inspectScene.environmentIntensity=.48;
+  inspectScene.backgroundBlurriness=.155;
+  inspectScene.backgroundIntensity=.83;
+  inspectScene.backgroundRotation.y=1.3;
+  inspectScene.environmentRotation.copy(inspectScene.backgroundRotation);
+  scene.environmentIntensity=.22;
+  new HDRLoader().load(import.meta.env.BASE_URL+'forest_slope_1k.hdr',texture=>{
+    texture.mapping=T.EquirectangularReflectionMapping;
+    forest=texture;
+    applyEffects();
+  },undefined,()=>{byId('hdr-status').textContent='Forest lighting unavailable. Using sky and sun.';});
   renderer.domElement.setAttribute('aria-label','3D viewport');
   viewport.append(renderer.domElement);
   controls=new OrbitControls(camera,renderer.domElement);
   controls.enableDamping=true;
   controls.dampingFactor=.09;
   controls.maxPolarAngle=Math.PI*.49;
-  const resize=()=>{
-    const {clientWidth:width,clientHeight:height}=viewport;
-    if (!width || !height) return;
-    renderer.setSize(width,height,false);
-    camera.aspect=width/height;
-    camera.updateProjectionMatrix();
-    if (view==='bird') fitInspectionView();
-  };
-  new ResizeObserver(resize).observe(viewport);
-  resize();
+  new ResizeObserver(resizeView).observe(viewport);
+  resizeView();
   renderer.setAnimationLoop(draw);
+}
+
+function applyEffects() {
+  inspectScene.background=forest && byId('background').checked?forest:studioColor;
+  inspectScene.environment=scene.environment=byId('ibl').checked?forest??null:null;
+  key.castShadow=renderer.shadowMap.enabled=byId('shadows').checked;
+  renderer.toneMapping=byId('filmic').checked?T.ACESFilmicToneMapping:T.LinearToneMapping;
+  renderer.toneMappingExposure=Number(byId('exposure').value);
+  world.effects({
+    mist:byId('mist').checked,sway:byId('wind').checked,reflections:byId('reflection').checked,
+    particles:byId('pollen').checked,ripples:byId('ripples').checked,shadows:key.castShadow
+  });
+}
+
+function resizeView() {
+  const {clientWidth:width,clientHeight:height}=viewport;
+  // A recording keeps its own size, whatever happens to the window.
+  if (!width || !height || recording) return;
+  const ratio=quality[view].ratio(devicePixelRatio);
+  if(renderer.getPixelRatio()!==ratio) renderer.setPixelRatio(ratio);
+  setFrame(width,height);
+}
+
+function setFrame(width,height) {
+  renderer.setSize(width,height,false);
+  camera.aspect=width/height;
+  camera.updateProjectionMatrix();
+  if (view==='bird') fitInspectionView();
 }
 
 function resetView() {
@@ -103,6 +158,7 @@ function resetView() {
 function fitInspectionView(reset=false) {
   if (!controls || !inspectionBounds) return;
   const distance=fitInspectionCamera(camera,inspectionBounds,controls.target,reset);
+  if(reset && inspection.flight) camera.position.set(1.18,.96,1.45).setLength(distance).add(controls.target);
   controls.maxDistance=Math.max(5,distance*2);
   controls.update();
 }
@@ -111,12 +167,33 @@ function rebuildInspection() {
   if (inspection) inspectScene.remove(inspection.root);
   inspection=makeBird(selected,{flight:byId('pose').value==='flight'});
   inspectionBounds=prepareInspection(inspection,previewTime);
+  inspection.root.traverse(part=>{part.castShadow=part.receiveShadow=part.isMesh===true;});
+  // Tails that hang below the feet need a branch rather than the floor.
+  inspection.root.updateMatrixWorld(true);
+  const feet=new T.Box3();
+  for (const {foot} of inspection.limbs) feet.union(new T.Box3().setFromObject(foot));
+  const hanging=feet.min.y-inspectionBounds.min.y>.03;
+  const perches=hanging || ['songbird','myna','parrot','kingfisher','crow','sunbird','toucan','hummingbird','raptor'].includes(selected.form);
+  floor.visible=!inspection.flight && !perches;
+  feet.getCenter(floor.position).setY(feet.min.y+.003);
+  branch.visible=!inspection.flight && perches;
+  if (branch.visible) {
+    const scale=inspection.root.scale.x;
+    branch.scale.setScalar(scale);
+    branch.position.set(0,0,0);
+    for(const {foot,grip} of inspection.limbs) {
+      foot.geometry=grip;
+      branch.position.add(foot.getWorldPosition(new T.Vector3()));
+    }
+    branch.position.multiplyScalar(.5).y-=scale*.045;
+  }
   inspectScene.add(inspection.root);
   if (view==='bird') fitInspectionView();
 }
 
 function setView(next) {
   view=next;
+  if(renderer) resizeView();
   document.body.dataset.view=view;
   byId('habitat-view').setAttribute('aria-pressed',view==='habitat');
   byId('bird-view').setAttribute('aria-pressed',view==='bird');
@@ -148,23 +225,34 @@ function rebuildFlock() {
   const mode=byId('composition').value;
   const regional=selected.continent==='Asia'?asiaRoster:filterSpecies({continent:selected.continent});
   const others=mode==='world'?worldwideFlock(selected):mode==='mixed'?regional:[];
-  flock.rebuild([selected,...others.filter(bird=>bird!==selected)],count);
+  flock.rebuild([selected,...others.filter(bird=>bird!==selected)],count,byId('life-size').checked);
+  flock.root.traverse(part=>{part.castShadow=shadowParts.test(part.name);});
   updateStats(flock.update(0));
   if (view==='habitat') birdAudio.refresh();
 }
 
 function draw(ms) {
-  const dt=last ? Math.min(.05,(ms-last)/1000) : 0;
+  const elapsed=last?(ms-last)/1000:0;
+  const dt=Math.min(.05,elapsed);
+  if(!recording && !document.hidden && quality[view].sample(elapsed)) resizeView();
   last=ms;
   if(!paused) {
-    if (view==='habitat') updateStats(flock.update(dt));
+    if (view==='habitat') {
+      world.update(dt);
+      updateStats(flock.update(dt));
+    }
     else {
       previewTime+=dt;
       poseBird(inspection,previewTime,0,inspection.spec.form==='raptor'?.68:1);
     }
   }
   controls.update();
+  if(view==='habitat') {
+    world.wakes(flock.birds);
+    world.detail(camera,quality.habitat.mode==='low'?.36:quality.habitat.scale);
+  }
   renderer.render(view==='bird'?inspectScene:scene,camera);
+  if (recording?.started) showProgress();
 }
 
 function listSpecies() {
@@ -225,6 +313,71 @@ function setPause() {
   byId('pause').setAttribute('aria-pressed',paused);
 }
 
+function download(blob,name) {
+  const url=URL.createObjectURL(blob);
+  const anchor=document.createElement('a');
+  anchor.href=url;
+  anchor.download=name;
+  anchor.click();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+
+function showProgress() {
+  const elapsed=Math.min(recording.seconds,Math.floor((performance.now()-recording.started)/1000));
+  const label=`Stop and save · ${elapsed} of ${recording.seconds} s`;
+  if (byId('export-video').textContent!==label) byId('export-video').textContent=label;
+}
+
+async function exportVideo() {
+  if (recording) {
+    recording.stop?.();
+    return;
+  }
+  const button=byId('export-video');
+  const status=byId('video-status');
+  const options=[byId('video-shape'),byId('video-length')];
+  const seconds=Number(byId('video-length').value);
+  const name=selected.id+(view==='bird'?'-close-up':'-habitat');
+  const wasPaused=paused;
+  const {width,height}=renderer.domElement;
+  let sound=null;
+  recording={seconds};
+  status.textContent='';
+  button.setAttribute('aria-pressed',true);
+  document.body.dataset.recording='';
+  options.forEach(option=>{option.disabled=true;});
+  paused=false;
+  setPause();
+  try {
+    renderer.setPixelRatio(1);
+    setFrame(...videoSize(byId('video-shape').value,width,height));
+    // Draw the first frame at the new size before recording starts.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    sound=birdAudio.capture();
+    const {finished,stop,extension}=recordCanvas(renderer.domElement,{seconds,sound:sound?.stream});
+    Object.assign(recording,{stop,started:performance.now()});
+    const blob=await finished;
+    download(blob,name+'.'+extension);
+    status.textContent=recording.hidden?'The page was hidden, so the video stopped early. Saved what was recorded.'
+      :`Saved ${name}.${extension} (${(blob.size/1e6).toFixed(1)} MB${sound?', with bird calls':''}).`;
+  } catch(error) {
+    status.textContent='Video export failed. Try again.';
+    console.error(error);
+  } finally {
+    sound?.release();
+    recording=null;
+    delete document.body.dataset.recording;
+    options.forEach(option=>{option.disabled=false;});
+    button.textContent='Export video';
+    button.setAttribute('aria-pressed',false);
+    if (wasPaused) {
+      paused=true;
+      setPause();
+    }
+    resizeView();
+  }
+}
+
 async function exportSelected() {
   const button=byId('export');
   const status=byId('export-status');
@@ -234,12 +387,7 @@ async function exportSelected() {
   try {
     const { exportBird }=await import('./export-bird.js');
     const binary=await exportBird(spec,flying);
-    const url=URL.createObjectURL(new Blob([binary],{type:'model/gltf-binary'}));
-    const anchor=document.createElement('a');
-    anchor.href=url;
-    anchor.download=spec.id+(flying?'-flight':'-perched')+'.glb';
-    anchor.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    download(new Blob([binary],{type:'model/gltf-binary'}),spec.id+(flying?'-flight':'-perched')+'.glb');
     status.textContent='Exported '+spec.name+'.';
   } catch(error) {
     status.textContent='Export failed. Try again.';
@@ -267,14 +415,17 @@ for (const continent of continents) {
 }
 byId('continent').addEventListener('change',listSpecies);
 byId('species-search').addEventListener('input',listSpecies);
+byId('life-size').addEventListener('change',rebuildFlock);
 byId('composition').addEventListener('change',rebuildFlock);
 byId('bird-count').addEventListener('input',rebuildFlock);
 byId('behavior').addEventListener('change',event=>{flock.behavior=event.target.value;});
-byId('pose').addEventListener('change',rebuildInspection);
+byId('pose').addEventListener('change',()=>{rebuildInspection();resetView();});
 byId('light').addEventListener('change',event=>{
   world.setLight(event.target.value);
   flock.dusk=event.target.value==='dusk';
-  inspectScene.background.set({dawn:'#a9b6a4',day:'#a1bac5',dusk:'#ad8e90'}[event.target.value]);
+  inspectScene.backgroundIntensity={dawn:.83,day:1,dusk:.39}[event.target.value];
+  rim.color.set({dawn:'#ffedc9',day:'#edf6ff',dusk:'#ffb56d'}[event.target.value]);
+  studioColor.set({dawn:'#a9b6a4',day:'#a1bac5',dusk:'#ad8e90'}[event.target.value]);
   key.color.set({dawn:'#fff0ce',day:'#fff6e1',dusk:'#ffd0aa'}[event.target.value]);
 });
 byId('habitat-view').addEventListener('click',()=>setView('habitat'));
@@ -293,12 +444,35 @@ soundButton.addEventListener('click',async()=>{
     updateSoundButton();
   }
 });
-document.addEventListener('visibilitychange',()=>birdAudio.refresh());
+document.addEventListener('visibilitychange',()=>{
+  birdAudio.refresh();
+  // Browsers stop drawing hidden pages, so end the video instead of recording a frozen frame.
+  if (document.hidden && recording?.stop) {
+    recording.hidden=true;
+    recording.stop();
+  }
+});
 
 byId('export').addEventListener('click',exportSelected);
+byId('export-video').addEventListener('click',exportVideo);
 updateSelected();
 listSpecies();
 rebuildFlock();
 initRenderer();
+if(renderer) {
+  byId('quality').addEventListener('input',event=>{
+    for(const profile of Object.values(quality)) {
+      profile.mode=event.target.value;
+      profile.reset();
+    }
+    resizeView();
+  });
+  byId('effects').addEventListener('input',applyEffects);
+  applyEffects();
+}
 setView(view);
 setPause();
+if (!renderer || !videoFormat(false)) {
+  byId('export-video').disabled=true;
+  byId('video-status').textContent='This browser cannot record video.';
+}

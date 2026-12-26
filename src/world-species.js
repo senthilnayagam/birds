@@ -7,7 +7,7 @@ export const worldSpecies = {
       {cruiseSpeed:5.4,bulk:1.22,neck:'#ede5d7',throat:'#efebe0',breast:'#eee7da',flightStyle:'water-soar',air:.73,preferred:['tree','exposed']}],
     ['lilac-breasted-roller','Lilac-breasted Roller','Coracias caudatus','Woodland','crow',36,'Lilac breast, turquoise belly, and two long outer tail feathers.',
       ['#a78c5d','#78a17f','#4fadba','#397fa3','#35343a','#af8c65'],
-      {cruiseSpeed:6.0,throat:'#b67bad',breast:'#b582b2',bar:'#76c6d4',tips:'#445880',streamers:.21,excursion:'pounce',preferred:['exposed','tree']}],
+      {cruiseSpeed:6.0,throat:'#b67bad',breast:'#b582b2',broad:true,bar:'#76c6d4',tips:'#445880',streamers:.21,excursion:'pounce',preferred:['exposed','tree']}],
     ['southern-carmine-bee-eater','Southern Carmine Bee-eater','Merops nubicoides','Woodland','sunbird',34,'Carmine plumage, a turquoise crown, and narrow central tail streamers.',
       ['#a94659','#4a99a0','#b64054','#ad5069','#42323a','#64514e'],
       {cruiseSpeed:7.1,eyePatch:'#373641',throat:'#b9455c',tail:1.37,streamers:.20,centralStreamers:true,excursion:'bee',preferred:['exposed','shore']}],
@@ -21,13 +21,13 @@ export const worldSpecies = {
       {cruiseSpeed:3.8,headSize:.086,cheek:'#c46c35',throat:'#cb6b35',breast:'#c96a36',ground:'hop',flightStyle:'cover',air:.28,preferred:['ground','low']}],
     ['eurasian-magpie','Eurasian Magpie','Pica pica','Urban','crow',46,'Black-and-white body with an iridescent, graduated tail.',
       ['#2a2e36','#242831','#e4e0d5','#2d374e','#262527','#3b393c'],
-      {cruiseSpeed:5.7,tail:1.86,tailColor:'#345961',bar:'#ede8df',cheek:'#262a32',ground:'walk',air:.39,preferred:['tree','ground','wall']}],
+      {cruiseSpeed:5.7,tail:1.86,tailColor:'#345961',broad:true,bar:'#ede8df',cheek:'#262a32',ground:'walk',air:.39,preferred:['tree','ground','wall']}],
     ['atlantic-puffin','Atlantic Puffin','Fratercula arctica','Water','puffin',29,'Breeding plumage with pale cheeks, orange feet, and a deep multicolored bill.',
       ['#303742','#303640','#eee8dc','#393f48','#b94b3c','#d87737'],
       {cruiseSpeed:8.6,cheek:'#e5e1d5',iris:'#6d6967',headSize:.115,flightStyle:'water-dart',air:.44,preferred:['dry','shore']}],
     ['european-goldfinch','European Goldfinch','Carduelis carduelis','Woodland','songbird',13,'Red face, cream cheeks, and a bright yellow band on dark wings.',
       ['#a57f61','#29282a','#d6cab6','#313135','#c0a991','#99786a'],
-      {cruiseSpeed:4.8,cheek:'#e4ddd0',faceMask:'#bc3d3d',bar:'#e6c744',flightPatch:'#dfbd39',flightStyle:'cover',air:.41,preferred:['low','tree','ground']}]
+      {cruiseSpeed:4.8,cheek:'#e4ddd0',faceMask:'#bc3d3d',broad:true,bar:'#e6c744',flightPatch:'#dfbd39',flightStyle:'cover',air:.41,preferred:['low','tree','ground']}]
   ],
   'North America':[
     ['bald-eagle','Bald Eagle','Haliaeetus leucocephalus','Sky','raptor',88,'An adult’s white head and tail contrast with chocolate wings and a yellow bill.',
@@ -46,13 +46,13 @@ export const worldSpecies = {
   'South America':[
     ['scarlet-macaw','Scarlet Macaw','Ara macao','Woodland','parrot',85,'Scarlet body, pale bare face, and yellow and blue across the wings.',
       ['#bb383a','#cd4345','#c24241','#38639a','#deceb3','#6e635c'],
-      {cruiseSpeed:8.1,bulk:1.14,headSize:.107,cheek:'#eee6d8',bar:'#e4bb49',flightPatch:'#e9c449',tail:1.34,tailColor:'#9e3e55',flightStyle:'direct',air:.56,preferred:['tree']}],
+      {cruiseSpeed:8.1,bulk:1.14,headSize:.107,cheek:'#eee6d8',broad:true,bar:'#e4bb49',flightPatch:'#e9c449',tail:1.34,tailColor:'#9e3e55',flightStyle:'direct',air:.56,preferred:['tree']}],
     ['toco-toucan','Toco Toucan','Ramphastos toco','Woodland','toucan',59,'A huge orange bill with a black tip, white throat, and dark plumage.',
       ['#313439','#2d3034','#38383b','#2d3137','#eb9240','#77737a'],
       {cruiseSpeed:5.1,eyePatch:'#cd843d',iris:'#557fa1',throat:'#eee7dd',breast:'#e8e3db',excursion:'canopy',air:.30,preferred:['tree']}],
     ['andean-condor','Andean Condor','Vultur gryphus','Sky','condor',115,'Broad dark wings with pale panels, a white neck ruff, and a bare head.',
       ['#333438','#956e61','#343439','#31323b','#716d65','#665f5e'],
-      {cruiseSpeed:5.2,neck:'#e0d8ca',bar:'#e7e2d7',flightPatch:'#d8d6cf',headSize:.067,flightStyle:'thermal',air:.86,preferred:['exposed','ground']}],
+      {cruiseSpeed:5.2,neck:'#e0d8ca',broad:true,bar:'#e7e2d7',flightPatch:'#d8d6cf',headSize:.067,flightStyle:'thermal',air:.86,preferred:['exposed','ground']}],
     ['great-kiskadee','Great Kiskadee','Pitangus sulphuratus','Woodland','myna',23,'Yellow underparts, a black mask, and a bold white stripe above the eye.',
       ['#8e634e','#3a3530','#d5b644','#8a5945','#3b3531','#61554a'],
       {cruiseSpeed:5.4,brow:'#ece5d7',throat:'#f0e7d9',excursion:'sally',air:.35,preferred:['exposed','tree']}]

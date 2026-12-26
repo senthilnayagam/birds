@@ -36,6 +36,14 @@ export class BirdAudio {
     }
   }
 
+  // A copy of the bird calls for a video. Call release() when the recording ends.
+  capture() {
+    if (!this.enabled || this.context?.state!=='running') return null;
+    const target=this.context.createMediaStreamDestination();
+    this.output.connect(target);
+    return {stream:target.stream,release:()=>this.output.disconnect(target)};
+  }
+
   stop() {
     clearTimeout(this.timer);
     this.timer=undefined;

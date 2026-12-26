@@ -82,21 +82,21 @@ const puffin = [
   [.91,.34,-.52,.18],[1.24,.17,-.43,.13],[1.52,-.13,-.33,.06],[1.58,-.235,-.29,.016]
 ];
 const billProfiles = {
-  'house-crow': {upper:crow},
-  'common-myna': {upper:pointed(1.43,.59,.29,.08)},
-  'rock-pigeon': {upper:pointed(.91,.36,.22,.125), cere:'#ddd8cd', cereShape:[[.14,.28,.02,.19],[.32,.26,.01,.17],[.46,.13,.045,.09]]},
-  'house-sparrow': {upper:seedCone,length:.84},
-  'spotted-dove': {upper:pointed(.91,.31,.19,.09)},
-  'laughing-dove': {upper:pointed(.85,.28,.17,.11)},
+  'house-crow': {upper:crow,length:.92,depth:1.08},
+  'common-myna': {upper:pointed(1.08,.50,.27,.10)},
+  'rock-pigeon': {length:.80,upper:pointed(.91,.36,.22,.125), cere:'#ddd8cd', cereShape:[[.14,.28,.02,.19],[.32,.26,.01,.17],[.46,.13,.045,.09]]},
+  'house-sparrow': {upper:seedCone,length:.72},
+  'spotted-dove': {upper:pointed(.78,.31,.19,.09)},
+  'laughing-dove': {upper:pointed(.74,.28,.17,.11)},
   'large-billed-crow': {upper:largeCrow},
   'white-wagtail': {upper:pointed(.94,.25,.15,.035)},
-  'rose-ringed-parakeet': {upper:parakeetUpper, lower:parakeetLower, lowerColor:'#534038'},
-  'red-vented-bulbul': {upper:pointed(.96,.35,.22,.14)},
+  'rose-ringed-parakeet': {upper:parakeetUpper, lower:parakeetLower, lowerColor:'#534038', length:.82, depth:.90, width:.92},
+  'red-vented-bulbul': {upper:pointed(.80,.32,.20,.12)},
   'red-whiskered-bulbul': {upper:pointed(.92,.31,.19,.13)},
-  'yellow-billed-babbler': {upper:pointed(1.03,.40,.23,.15)},
+  'yellow-billed-babbler': {upper:pointed(.86,.38,.22,.15)},
   'jungle-babbler': {upper:pointed(1.12,.42,.22,.16)},
   'asian-koel': {upper:pointed(1.33,.47,.26,.23)},
-  'black-drongo': {upper:raptorUpper, lower:raptorLower, length:1.12, depth:.57, width:.68},
+  'black-drongo': {upper:raptorUpper, lower:raptorLower, length:.92, depth:.55, width:.62},
   'oriental-magpie-robin': {upper:pointed(1.02,.31,.18,.04)},
   'purple-sunbird': {upper:pointed(1.90,.26,.17,.52)},
   'indian-robin': {upper:pointed(.93,.29,.17,.045)},
@@ -106,9 +106,9 @@ const billProfiles = {
   'indian-peafowl': {upper:pointed(1.07,.43,.25,.19)},
   'asian-palm-swift': {upper:swiftGape,length:.81,depth:.80,width:.88},
   'barn-swallow': {upper:swiftGape},
-  'black-kite': {upper:raptorUpper, lower:raptorLower, cere:'#caa340', length:1.13},
-  'brahminy-kite': {upper:raptorUpper, lower:raptorLower, tip:'#807664', tipAt:5, length:1.02},
-  shikra: {upper:raptorUpper, lower:raptorLower, cere:'#b7a34d', length:.89, width:.91},
+  'black-kite': {upper:raptorUpper, lower:raptorLower, cere:'#caa340', length:.72, depth:.80, width:.80},
+  'brahminy-kite': {upper:raptorUpper, lower:raptorLower, tip:'#807664', tipAt:5, length:.74, depth:.82, width:.82},
+  shikra: {upper:raptorUpper, lower:raptorLower, cere:'#b7a34d', length:.62, depth:.74, width:.76},
   'white-throated-kingfisher': {upper:pointed(2.42,.68,.27,.045)},
   'common-kingfisher': {upper:pointed(2.42,.49,.22,.037)},
   'green-bee-eater': {upper:pointed(1.85,.34,.19,.40)},
@@ -119,7 +119,7 @@ const billProfiles = {
   'asian-openbill': {upper:openbillUpper, lower:openbillLower},
   'red-wattled-lapwing': {upper:pointed(1.31,.38,.19,.045), tip:'#332b2d', tipAt:3},
   'greater-flamingo': {upper:flamingo, tip:'#30292f', tipAt:4},
-  'african-fish-eagle': {upper:raptorUpper,lower:raptorLower,cere:'#deb640',length:1.22,width:1.13},
+  'african-fish-eagle': {upper:raptorUpper,lower:raptorLower,cere:'#deb640',length:.92,width:.92},
   'lilac-breasted-roller': {upper:pointed(1.43,.54,.29,.19)},
   'southern-carmine-bee-eater': {upper:pointed(1.93,.34,.20,.45)},
   'grey-crowned-crane': {upper:pointed(1.47,.48,.25,.11)},
@@ -127,7 +127,7 @@ const billProfiles = {
   'eurasian-magpie': {upper:crow,length:.78,width:.86},
   'atlantic-puffin': {upper:puffin,bands:[[0,'#536779'],[2,'#e0ba82'],[3,'#dc6845']]},
   'european-goldfinch': {upper:seedCone,length:.79,depth:.71,width:.69},
-  'bald-eagle': {upper:raptorUpper,lower:raptorLower,length:1.27,depth:1.20,width:1.21},
+  'bald-eagle': {upper:raptorUpper,lower:raptorLower,length:1.02,depth:1.02,width:1.0},
   'northern-cardinal': {upper:seedCone,length:.94,depth:1.29,width:1.15},
   'blue-jay': {upper:crow,length:.70,depth:.86,width:.83},
   'ruby-throated-hummingbird': {upper:pointed(2.08,.145,.106,.10)},
@@ -204,8 +204,9 @@ export function createBill(spec, headRadius) {
   const profile=billProfiles[spec.id];
   if (!profile) throw new Error('Missing bill profile for '+spec.id);
   const color=spec.colors[4];
-  const pieces=[mandible(profile.upper,headRadius,profile,color,profile.tip,profile.tipAt,profile.bands,profile.lower?null:profile.lowerColor)];
-  if (profile.lower) pieces.push(mandible(profile.lower,headRadius,profile,profile.lowerColor??color));
+  const shape={...profile,length:(profile.length??1)*(spec.billLength??1)};
+  const pieces=[mandible(profile.upper,headRadius,shape,color,profile.tip,profile.tipAt,profile.bands,profile.lower?null:profile.lowerColor)];
+  if (profile.lower) pieces.push(mandible(profile.lower,headRadius,shape,profile.lowerColor??color));
   if (profile.cere) {
     const [[z0,top0,bottom0,width0],[z1,top1,bottom1,width1]]=profile.upper;
     const cere=profile.cereShape??[
@@ -214,7 +215,7 @@ export function createBill(spec, headRadius) {
       [z1*1.12,top1+.022,bottom1+.10,width1*.87],
       [z1*1.23,top1-.02,bottom1+.20,width1*.52]
     ];
-    pieces.push(mandible(cere,headRadius,profile,profile.cere));
+    pieces.push(mandible(cere,headRadius,shape,profile.cere));
   }
   return mergeGeometries(pieces);
 }
